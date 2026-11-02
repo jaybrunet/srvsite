@@ -17,7 +17,6 @@ users.json.tmp
 
 # Compiled binary and local scratch.
 /srvsite
-/tmp/
 /srvtest/
 
 # Internal notes: not part of the public repo.
