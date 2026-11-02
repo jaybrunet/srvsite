@@ -2,6 +2,8 @@
 
 <p>Each post is a short record in that config file: an id, a title, a date, an author, an optional image, an optional audio file, an excerpt for the preview card, and the name of a body file. The body files are plain HTML, so a post can contain any markup, styling or script you like. There is no database and no build step; editing the config and the body files is the whole workflow.</p>
 
-<p>Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>
+<p>To publish a new post, copy one <code>[[posts]]</code> block in <code>blog.toml</code>, give it a unique <code>id</code>, and point <code>file</code> at an HTML file in the <code>blog/</code> directory. The newest post should be listed first: it is the one the reader shows when someone opens <code>/blog</code>, and every post also gets a permanent deep link of the form <code>/blog#id</code>.</p>
 
-<p>For technical support or managed hosting, visit SRVpress.com.</p>
+<p>The body files are plain HTML with no template syntax, so paragraphs, images, tables and embedded media all work exactly as they would in a hand-written page. Nothing is compiled and nothing is cached: save the file and reload the browser.</p>
+
+<p>For technical support or managed hosting, visit <a href="https://srvpress.com">SRVpress.com</a>.</p>

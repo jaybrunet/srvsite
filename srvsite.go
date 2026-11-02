@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.8 by Jay Brunet jay@pjbrunet.com
+Version 0.81 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -107,7 +107,10 @@ func setSecurityHeaders(w http.ResponseWriter) {
 	h.Set("X-Frame-Options", "DENY")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
-	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
+	// Self-contained: no third-party origins. Every page is assembled from
+	// this directory's own files, so inline style/script are the only
+	// relaxations needed (page bodies may carry their own CSS/JS).
+	h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
 }
 
 func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
@@ -713,7 +716,8 @@ type SiteConfig struct {
 }
 
 func loadConfig(filename string) SiteConfig {
-	var cfg SiteConfig
+	// 8080 is only a fallback; set "port" in srvsite.toml for a real deployment.
+	cfg := SiteConfig{Port: 8080}
 	if _, err := toml.DecodeFile(filename, &cfg); err != nil {
 		fmt.Println("\033[0;31mconfig error:\033[0m " + err.Error())
 	}
@@ -982,7 +986,11 @@ function srvInitBlog() {
 		}
 	});
 }
-$(function () { srvInitBlog(); });
+if (document.readyState === "loading") {
+	document.addEventListener("DOMContentLoaded", srvInitBlog);
+} else {
+	srvInitBlog();
+}
 </script>
 `
 }
@@ -994,7 +1002,7 @@ $(function () { srvInitBlog(); });
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.8")
+	fmt.Println(" Starting SRVsite version 0.81")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.

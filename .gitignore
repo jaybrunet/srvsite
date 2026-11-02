@@ -10,9 +10,18 @@ contact.log
 # Contact-form submissions (contains personal data).
 leads.json
 
+# License-key records: a real deployment keeps its own keys out of the repo.
+# The public demo keys live in users.json.example.
+users.json
+users.json.tmp
+
 # Compiled binary and local scratch.
 /srvsite
 /tmp/
+/srvtest/
 
 # Internal notes: not part of the public repo.
 feature-ideas.md
+
+# Notes on where the business promo links live (see rules.md).
+.promo-references.md

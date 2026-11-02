@@ -12,21 +12,22 @@
 #  The FIRST [[pages]] entry is the homepage ("/"). Order matters: pages
 #  appear in the navigation in the same order they appear in this file.
 #
-#  The app restarts automatically when you save this file if you run it
-#  under "entr" (see README.md).
+#  The config is read once at startup, so restart the app after editing it
+#  (see "Restarting" in README.md).
 # ============================================================================
 
 # Port the app listens on. Behind a reverse proxy, the proxy forwards to this
-# port and terminates HTTPS for us.
-port = 7800
+# port and terminates HTTPS for us. Set your own value here; 8080 is just the
+# example default and is not used by the upstream project.
+port = 8080
 
 # This is the <title> tag, rendered as {{.SiteTitle}}.
 site_title = "SRVsite"
 
 # Optional. Set this when the site is served from a subdirectory (for example
-# a proxy that forwards https://example.com/srvtest/ to this port). Links,
+# a proxy that forwards https://example.com/demo/ to this port). Links,
 # asset URLs and routing all get the prefix. Leave it "" to serve from "/".
-base_path = "/srvtest"
+base_path = ""
 
 # Where contact-form notifications are sent. When a visitor completes the
 # contact form, the engine mails the details here (subject:

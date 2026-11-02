@@ -7,10 +7,4 @@
 		
 	<link rel="shortcut icon" href="assets/favicon.ico">
 	<link rel="stylesheet" type="text/css" href="assets/style.css">
-	<link href="https://fonts.googleapis.com/css?family=Vesper+Libre" rel="stylesheet">
-
-	<script src="assets/jquery-4.0.0.min.js"></script>
-	<script type="text/javascript">
-		if (top.location != self.location) top.location.replace(self.location);
-	</script>
 </head>
