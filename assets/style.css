@@ -37,7 +37,7 @@ html, body {
 	margin: 0;
 	padding: 0;
 	color: #442211;
-	font-family: 'Vesper Libre', Serif;
+	font-family: Arial, Helvetica, sans-serif;
 }
 
 a { 
@@ -45,46 +45,17 @@ a {
 	color: var(--sage);
 }
 
-#top, #nav_dad, #main, #middle, #sales-pitch, #email-signup, #footer1, #footer2 { 
+#top, #nav_dad, #main, #middle, #footer1 { 
 	margin: auto; 
 	min-width: 500px; /* viewport should match */
 	max-width: 950px;
 }
-
-pre { font-size:14px; }
 
 h2 { 
 	line-height: 150%;
 	margin-top: 0;
 	text-shadow: 1px 1px 5px black;
 	color: var(--gold); 
-}
-
-h3 {
-	font-size: 1.1em;
-	line-height: 140%;
-	margin-top: 0;
-	text-shadow: 1px 1px 5px black;
-	color: var(--cream); 
-}
-
-blockquote { 
-	font-style: italic; 
-	font-weight: bold;
-	z-index: +1;
-	position:relative;
-	color: var(--cream);
-}
-
-blockquote:before {
-	content: '\201C';
-	position: absolute;
-	color: var(--gold);
-	font-size: 6em;
-	opacity: 0.4;
-	left: -0.25em;
-	top: +0.25em;
-	z-index: -1;
 }
 
 /* --- top.srv --- */
@@ -112,6 +83,9 @@ blockquote:before {
 
 /* --- nav.srv --- */
 
+/* The members page is 404 to guests, so its tab is not advertised.
+   (nav.srv gives each tab id="{{.Name}}", so this matches the page's
+   name = "Studio" in srvsite.toml. Rename the page and rename this.) */
 #Studio.nav { display:none; }
 
 #nav_dad {
@@ -120,9 +94,11 @@ blockquote:before {
 	overflow:auto;
 }
 
+/* Tabs are flex items on a fixed-height row, so the label is centred
+   vertically whatever the font does with its line box. */
 #navigation {
-	color:black;
-	color:#408058;
+	display:flex;
+	align-items:stretch;
 	margin:auto;
 	width:95%;
 }
@@ -138,22 +114,20 @@ blockquote:before {
 	}
 
 div.nav {
-	float:left;
+	display:flex;
+	align-items:stretch; /* the <a> fills the tab, so hover covers all of it */
 	font-size: 17px;
-	margin:0;
-	padding: 10px 10px 5px 10px;
-	line-height:30px;
-	height:34px;
+	height:49px;
 	font-family: arial, sans-serif;
 	font-weight: 600;
 	text-shadow: 1px 1px 5px black;
 }
 
+/* Same height as the tab, centred label: the whole tab is the target. */
 div.nav a { 
-	padding: 9px 18px 9px 18px;
-	margin: -9px;
-	position: relative;
-	display: inline-block;
+	display:flex;
+	align-items:center;
+	padding: 0 18px;
 	z-index: 1;
 }
 
@@ -216,94 +190,31 @@ div.nav a:hover {
 		width: calc(100% - 60px); 
 	} */
 
-/* Optional background for a block of text: rgb(23,23,30). Dark, cool and
-   quiet, so body copy stays legible over a busy photograph or the brown
-   ground. The hero badge (#main .page-head) already uses the same colour
-   as an overlay; #sales-pitch and #email-signup use it as a full panel.
-   Use .srv-panel on a paragraph/callout that needs its own ground. */
-.srv-panel {
-	background-color: var(--ink-panel);
-	border-radius: 8px;
-	padding: .8em 1em;
-	box-shadow: 0 6px 18px rgba(0,0,0,.4);
-}
-
 .page-head {	
 	font-size:23px;
 	line-height:23px;
-	padding: 22px 25px 12px 25px;
+	/* 17px above and below a 23px line keeps the badge 57px tall, so its
+	   bottom edge still meets #middle (see top: -57px). */
+	padding: 17px 25px;
+	display:inline-flex;
+	align-items:center;
 	position: relative;
 	top: -57px;	
 	text-shadow: 0 0 10px #001;
 	white-space: nowrap;
 	font-weight: bold;
+	font-family: Arial, Helvetica, sans-serif;
 	background: rgba(0,0,1,0.7);
-	display:inline-block;
 	border-top-right-radius: 7px;
-}
-
-li { 
-	margin: 0 0 1em -1em; /* Todo: check if this is really necessary. */
-}
-
-.bottom-nav * { 
-	padding:30px 10px;
-	color: var(--gold);
-	font-size: 1.9em;
-	font-weight:normal;
 }
 
 .srv-gold { 
 	color: var(--gold);
 	font-weight:bold;
-	font-family: 'Vesper Libre', Serif;
-}
-
-.srv-box { 
-	font-weight:bold;
-	background-color: var(--navy);
-	display:inline-block;
-	padding:.5em .8em; 
-	border-radius: 5px;
-}
-
-.box-left { 
-	float:left;
-	margin:0 .8em 0 -.8em; 
-}
-
-/* @media (max-width: 600px) { #float-img-home { display:none; } } */
-
-#float-img-home {
-	float:right;
-	margin:2% 0 1% 3%;
-	width:25%;
-	border-radius:5px;
-	/* filter:brightness(95%) saturate(80%); */
+	font-family: Arial, Helvetica, sans-serif;
 }
 
 /* --- foot.srv --- */
-
-#sales-pitch {
-	overflow:hidden;
-	background-color: var(--ink-panel);
-	font-family: arial, sans-serif;
-	padding: 2em 0;
-	text-size-adjust: none;
-}
-
-#email-signup {
-	clear: both;
-	font-weight: bold;
-	background-color: var(--ink-panel);
-	color: var(--gold);
-	font-family: arial, sans-serif;
-	padding: 2em 0;
-	margin: 18px auto;
-	width: 88%;
-	border-radius: 10px;
-	box-shadow: 0 10px 28px rgba(0,0,0,.45);
-}
 
 #footer1 { 
 	border-radius: 0 0 7px 7px;

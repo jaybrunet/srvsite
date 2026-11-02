@@ -172,10 +172,13 @@ you are redirected to the members page at `/studio`.
   `foot.js` does the client-key login, the contact form and the scale-to-fit
   layout in plain modern JavaScript, the blog runtime uses
   `DOMContentLoaded`, and the Content-Security-Policy no longer whitelists
-  Google Fonts. Also new: a wall-sign banner and post image, an Arial text
-  logo, a margin around the members panel, real sample copy in place of the
+  Google Fonts. Also new: a wall-sign banner and post image, Arial throughout
+  the page headings and logo, nav tabs that centre their label vertically, a
+  margin around the members panel, real sample copy in place of the
   placeholder blog text, and `users.json.example`. `users.json` itself is now
   git-ignored, so a real deployment's keys cannot be committed by accident.
+  `assets/style.css` was also cut down: the rules left over from the removed
+  web font and from page elements this version no longer ships are gone.
 * **v0.8** — First open-source release. Generic engine (config-driven pages,
   blog subsystem, client-key login with persistent sessions, generic contact
   form), minimal assets, and a plain-text logo. All branding, media and the
