@@ -101,6 +101,25 @@ func getNavOptions(cfg SiteConfig) navOptionsPage {
 	}
 } // getNavOptions
 
+// canonicalPath reports whether path should be redirected, and to where.
+// Only two shapes are non-canonical: a trailing slash on anything other than
+// the root ("/blog/" -> "/blog") and a missing slash on the root when the site
+// is mounted under base_path ("/srvtest" -> "/srvtest/"). Everything else,
+// including every 404, is left alone.
+func canonicalPath(path, basePath string) (string, bool) {
+	root := basePath + "/" // "/" when mounted at the domain root
+	if path == root {
+		return "", false // already the canonical root
+	}
+	if path == basePath && basePath != "" {
+		return root, true // "/prefix" -> "/prefix/"
+	}
+	if len(path) > 1 && strings.HasSuffix(path, "/") {
+		return strings.TrimRight(path, "/"), true // "/blog/" -> "/blog"
+	}
+	return "", false
+}
+
 // Basic hardening headers. Applied to every HTML page.
 func setSecurityHeaders(w http.ResponseWriter) {
 	h := w.Header()
@@ -119,6 +138,18 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 	// Expected: head.srv, top.srv, nav.srv, foot.srv + any files listed in srvsite.toml
 
 	setSecurityHeaders(w)
+
+	// One canonical URL per page: a path with a stray trailing slash is
+	// redirected to the exact form (and "/" to the base_path root). Page
+	// matching below stays an exact string compare, and a guest's /studio
+	// still gets a plain 404 rather than a redirect that would advertise it.
+	if target, ok := canonicalPath(r.URL.Path, cfg.BasePath); ok {
+		if r.URL.RawQuery != "" {
+			target += "?" + r.URL.RawQuery
+		}
+		http.Redirect(w, r, target, http.StatusMovedPermanently)
+		return
+	}
 
 	// When served under a subdirectory (base_path in srvsite.toml), strip that
 	// prefix so page matching and generated links stay correct behind a proxy
