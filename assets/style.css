@@ -85,8 +85,8 @@ h2 {
 
 /* The members page is 404 to guests, so its tab is not advertised.
    (nav.srv gives each tab id="{{.Name}}", so this matches the page's
-   name = "Studio" in srvsite.toml. Rename the page and rename this.) */
-#Studio.nav { display:none; }
+   name = "Members" in srvsite.toml. Rename the page and rename this.) */
+#Members.nav { display:none; }
 
 #nav_dad {
 	clear:both;

@@ -1,6 +1,8 @@
 <!--
 ================================================================================
  studio.srv  --  the members page (served only to a valid session)
+ (The file keeps its historic name; its body file and URL are set by the
+ "Members" [[pages]] block in srvsite.toml, url = "/studio".)
 ================================================================================
  Reaching this page requires a valid session cookie, set by logging in with a
  client key on the homepage. A guest is given a plain 404 (see srvsite.go), so
