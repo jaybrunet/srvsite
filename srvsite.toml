@@ -55,7 +55,7 @@ pick_file = "blog.srv"
 config    = "blog.toml"
 
 [[pages]]
-url       = "/studio"
+url       = "/members"
 name      = "Members"
 page_head = "Members"
-pick_file = "studio.srv"
+pick_file = "members.srv"

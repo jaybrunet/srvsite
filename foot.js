@@ -62,7 +62,7 @@
 				var body = (await resp.text()).trim();
 				// The server sets the session cookie; only redirect on success.
 				if (body === 'ok') {
-					window.location.href = 'studio';
+					window.location.href = 'members';
 				} else {
 					flash(message, 3333);
 				}

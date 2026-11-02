@@ -141,7 +141,7 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 
 	// One canonical URL per page: a path with a stray trailing slash is
 	// redirected to the exact form (and "/" to the base_path root). Page
-	// matching below stays an exact string compare, and a guest's /studio
+	// matching below stays an exact string compare, and a guest's /members
 	// still gets a plain 404 rather than a redirect that would advertise it.
 	if target, ok := canonicalPath(r.URL.Path, cfg.BasePath); ok {
 		if r.URL.RawQuery != "" {
@@ -199,10 +199,10 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 			// optional page-specific config file (a blog, a FAQ, ...).
 			pick = renderPageBody(data.Options[i])
 
-			// Pages under a login (e.g. the members /studio page) are only
+			// Pages under a login (e.g. the members /members page) are only
 			// served to a valid session. A guest gets a plain 404, so the
 			// page's existence is not advertised.
-			if localPath == "/studio" && !loggedIn {
+			if localPath == "/members" && !loggedIn {
 				is404 = true
 			}
 		}

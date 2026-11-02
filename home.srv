@@ -137,7 +137,7 @@
 		</div>
 	</form>
 	<div style="font-size:13px;color:var(--dim);margin-top:.6em;">
-		A valid key opens the members page (<code>/studio</code>). The demo keys
+		A valid key opens the members page (<code>/members</code>). The demo keys
 		shipped with this project are listed in <code>README.md</code>.
 	</div>
 </div>

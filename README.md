@@ -48,7 +48,7 @@ template source.
 * **Blog pages** — data-driven posts, preview cards, deep links (`/blog#id`),
   optional per-post image and audio narration.
 * **Client-key login** — identity is proven once by a key, then carried by an
-  `HttpOnly`/`Secure`/`SameSite` session cookie. `/studio` is 404 to guests.
+  `HttpOnly`/`Secure`/`SameSite` session cookie. `/members` is 404 to guests.
 * **Persistent sessions** — sessions survive a restart via `sessions.json`
   (written `0600`, atomically).
 * **Generic contact form** — submissions append to `leads.json` and can be
@@ -139,7 +139,7 @@ to log in. These keys are intentionally different from any real deployment and
 | `DEMO-0002` | `DEMO0002-44444444-55555555-66666666` | example user |
 
 A valid key is exactly **35 characters**. Log in from the homepage; on success
-you are redirected to the members page at `/studio`.
+you are redirected to the members page at `/members`.
 
 > There is **no admin role** and **no built-in user editor** in this version —
 > `users.json` is edited by hand. It is **git-ignored** (only the
@@ -155,7 +155,7 @@ you are redirected to the members page at `/studio`.
 | `srvsite.go` | The whole server. |
 | `srvsite.toml` | Port, site title, contact address, pages. |
 | `head.srv`, `top.srv`, `nav.srv`, `foot.srv` | Page chrome. |
-| `home.srv`, `studio.srv`, `blog.srv` | Page bodies. |
+| `home.srv`, `members.srv`, `blog.srv` | Page bodies. |
 | `blog.toml`, `blog/` | Blog config and post bodies. |
 | `users.json` | License-key records (source of truth for logins). Git-ignored. |
 | `users.json.example` | Template for `users.json`, with the public demo keys. |
