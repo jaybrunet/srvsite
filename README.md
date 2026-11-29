@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.82 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.83 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -92,8 +92,10 @@ Then browse to <http://localhost:8080/> (or whichever port you set).
 
 ### Running behind a reverse proxy
 
-SRVsite listens on plain HTTP. Put a proxy in front of it to terminate TLS.
-Example (Caddy), serving SRVsite under a subdirectory:
+SRVsite listens on plain HTTP, on the **loopback interface only**
+(`127.0.0.1`, not every interface), so the proxy is the only way in. Put a
+proxy in front of it to terminate TLS. Example (Caddy), serving SRVsite under
+a subdirectory:
 
 ```
 example.com {
@@ -107,6 +109,11 @@ Set `base_path = "/demo"` in `srvsite.toml` when you mount the site
 under a subdirectory like this, so that links, asset URLs and the AJAX
 endpoints all resolve through the prefix. Leave it `""` when serving from
 the root.
+
+`localhost` in the proxy configuration resolves to `127.0.0.1`, so the example
+above works unchanged. Because the port is not reachable from other machines,
+any client that does reach SRVsite has necessarily come through the proxy;
+that is what makes the proxy header trusted below.
 
 ### Restarting
 
@@ -139,14 +146,15 @@ advertised to whoever it stopped. The block covers both the login and the
 contact form: an address that is guessing license keys cannot fill the inbox
 either.
 
-> **The server must be behind the reverse proxy described below.** The address
-> it blocks is taken from the **last** entry of `X-Forwarded-For`, the value the
-> proxy appends. `X-Real-Ip` is deliberately not trusted: a proxy may pass a
-> client-supplied value straight through (Caddy does unless told otherwise),
-> which would let a client choose the address it is blocked by. If SRVsite is
-> exposed directly to the internet, the proxy header is absent and the real
-> peer address is used, which is also correct — but then nothing is filtering
-> the traffic, so keep it behind the proxy.
+> **The address it blocks is taken from the last entry of `X-Forwarded-For`,
+> the value the proxy appends.** `X-Real-Ip` is deliberately not trusted: a
+> proxy may pass a client-supplied value straight through (Caddy does unless
+> told otherwise), which would let a client choose the address it is blocked
+> by. This only holds because SRVsite binds to loopback: anything that can
+> reach the port can set its own headers, and a client talking to the port
+> directly could pick the address it is blocked by, or dodge a block entirely
+> by varying the header. If a request arrives with no proxy header at all, the
+> real peer address is used, which is correct for a loopback peer.
 
 ## Configuration (`srvsite.toml`)
 
@@ -201,6 +209,11 @@ you are redirected to the members page at `/members`.
 
 ## Release version history
 
+* **v0.83** — Listens on loopback only. The port set in `srvsite.toml` is bound
+  to `127.0.0.1` instead of every interface, so the reverse proxy is the only
+  route in and the proxy header used for login blocking cannot be supplied by
+  the client. No proxy configuration change is needed: the documented
+  `reverse_proxy localhost:PORT` keeps working.
 * **v0.82** — Login blocking. Three failed logins from one address block it
   permanently, recorded in the plain-text `blocked_ips.txt` (git-ignored, hand
   editable — delete the line and restart to unblock). Failed attempts no longer
@@ -233,4 +246,4 @@ you are redirected to the members page at `/members`.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.82 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.83 by Jay Brunet <jay@pjbrunet.com>*

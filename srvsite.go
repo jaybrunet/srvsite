@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.82 by Jay Brunet jay@pjbrunet.com
+Version 0.83 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -1052,7 +1052,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.82")
+	fmt.Println(" Starting SRVsite version 0.83")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.
@@ -1095,5 +1095,5 @@ func main() {
 	// certificates automatically. This app only ever speaks plain HTTP behind it.
 	port := strconv.Itoa(cfg.Port)
 	fmt.Println("Listening on port " + port)
-	log.Fatal(http.ListenAndServe(":"+port, nil))
+	log.Fatal(http.ListenAndServe("127.0.0.1:"+port, nil))
 }
