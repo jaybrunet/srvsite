@@ -10,6 +10,9 @@ contact.log
 # Contact-form submissions (contains personal data).
 leads.json
 
+# Addresses blocked for repeated failed logins: deployment state, not code.
+blocked_ips.txt
+
 # License-key records: a real deployment keeps its own keys out of the repo.
 # The public demo keys live in users.json.example.
 users.json

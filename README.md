@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.81 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.82 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -51,6 +51,8 @@ template source.
   `HttpOnly`/`Secure`/`SameSite` session cookie. `/members` is 404 to guests.
 * **Persistent sessions** — sessions survive a restart via `sessions.json`
   (written `0600`, atomically).
+* **Login blocklist** — three failed logins from one address block it
+  permanently, recorded in a plain-text file you can edit by hand.
 * **Generic contact form** — submissions append to `leads.json` and can be
   emailed to an address set in the config.
 * **Reverse-proxy friendly** — speaks plain HTTP; a proxy such as Caddy
@@ -114,6 +116,38 @@ or assets does **not**. How you keep the process running — a terminal, a servi
 manager, a restart-on-change tool — is up to you; SRVsite itself does not assume
 one.
 
+## Failed logins and the blocklist
+
+Three failed logins from one address block that address **permanently**. There
+is no CAPTCHA and no slowdown: an address that has proven it is guessing is
+simply refused.
+
+Blocked addresses are listed in `blocked_ips.txt` in the site directory, one
+per line, in plain text:
+
+```
+203.0.113.7   2026-11-29 00:51:12  3 failed logins
+```
+
+To let someone back in, **delete their line and restart the server**. The file
+is read once at startup and appended to when a new address is blocked, so it is
+safe to edit by hand; lines starting with `#` are notes, and the header of the
+file says the same thing. It is git-ignored: it is deployment state, not code.
+
+A blocked address is answered exactly like a wrong key, so the block is not
+advertised to whoever it stopped. The block covers both the login and the
+contact form: an address that is guessing license keys cannot fill the inbox
+either.
+
+> **The server must be behind the reverse proxy described below.** The address
+> it blocks is taken from the **last** entry of `X-Forwarded-For`, the value the
+> proxy appends. `X-Real-Ip` is deliberately not trusted: a proxy may pass a
+> client-supplied value straight through (Caddy does unless told otherwise),
+> which would let a client choose the address it is blocked by. If SRVsite is
+> exposed directly to the internet, the proxy header is absent and the real
+> peer address is used, which is also correct — but then nothing is filtering
+> the traffic, so keep it behind the proxy.
+
 ## Configuration (`srvsite.toml`)
 
 | Key | Meaning |
@@ -158,6 +192,7 @@ you are redirected to the members page at `/members`.
 | `home.srv`, `members.srv`, `blog.srv` | Page bodies. |
 | `blog.toml`, `blog/` | Blog config and post bodies. |
 | `users.json` | License-key records (source of truth for logins). Git-ignored. |
+| `blocked_ips.txt` | Addresses blocked for repeated failed logins. Plain text, editable. Git-ignored. |
 | `users.json.example` | Template for `users.json`, with the public demo keys. |
 | `assets/style.css` | The single source of truth for the colour palette. |
 | `assets/srvsite-sign.jpg` | The SRVsite wall sign: page banner and post title image. |
@@ -166,6 +201,15 @@ you are redirected to the members page at `/members`.
 
 ## Release version history
 
+* **v0.82** — Login blocking. Three failed logins from one address block it
+  permanently, recorded in the plain-text `blocked_ips.txt` (git-ignored, hand
+  editable — delete the line and restart to unblock). Failed attempts no longer
+  cost an unlimited number of `users.json` reads and `login.log` appends. The
+  client address comes from the last `X-Forwarded-For` entry; `X-Real-Ip` is no
+  longer read anywhere, including in the contact-form notification email, where
+  a proxy that passed a client-supplied value through made it forgeable. The
+  `/form` body is capped (413 above 64 KB), so one POST can no longer push an
+  arbitrary blob into `leads.json`.
 * **v0.81** — No JavaScript library. The bundled jQuery 4 build and the
   Google Fonts stylesheet are gone, so the engine has a single third-party
   dependency (the TOML parser) and loads nothing from any other origin:
@@ -189,4 +233,4 @@ you are redirected to the members page at `/members`.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.81 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.82 by Jay Brunet <jay@pjbrunet.com>*

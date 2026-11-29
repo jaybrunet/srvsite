@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.81 by Jay Brunet jay@pjbrunet.com
+Version 0.82 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -38,10 +38,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -228,7 +228,7 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 	fmt.Fprintf(w, "</body></html>")
 
 	// Log to console. Check on this in a tmux session. Ignores 404s.
-	strSum := sumASCII(r.Header.Get("User-Agent") + r.Header.Get("x-real-ip"))
+	strSum := sumASCII(r.Header.Get("User-Agent") + clientIP(r))
 	fmt.Println(strSum + " " + time.Now().Format("3:04pm 1-2-2006") + " " + r.URL.Path + " " + r.Header.Get("Referer"))
 } // drawPage
 
@@ -278,11 +278,29 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 
 	type MyData map[string]string
 
-	decoder := json.NewDecoder(r.Body)
+	// No form on this site sends more than a short message, so anything large
+	// is junk. This also keeps an unbounded body out of leads.json.
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxFormBytes))
 	var t MyData
 	err := decoder.Decode(&t)
 	if err != nil {
-		fmt.Fprintf(w, "Decode() err: %v", err)
+		// Too large is the one case worth telling apart from malformed junk.
+		status := http.StatusBadRequest
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		w.WriteHeader(status)
+		fmt.Fprint(w, "fail")
+		return
+	}
+
+	// Scope is login + form: an address blocked for guessing keys is not
+	// allowed to submit the contact form either. One check, before any case.
+	ip := clientIP(r)
+	if isBlocked(ip) {
+		fmt.Println("\033[0;31mblocked\033[0m form post from " + ip)
+		w.Write([]byte("fail"))
 		return
 	}
 
@@ -290,7 +308,7 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 	for k, v := range t {
 
 		// Checksum of user-agent, helpful to follow logs.
-		strSum := sumASCII(r.Header.Get("User-Agent") + r.Header.Get("x-real-ip"))
+		strSum := sumASCII(r.Header.Get("User-Agent") + clientIP(r))
 
 		v = sanitizeLog(v)
 		update := strSum + " " + time.Now().Format("15:04:05 1-2-06") + " " + v
@@ -308,10 +326,14 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		case "login":
 			found, saleID := verifyLicenseKey(v)
 			if found {
+				loginSucceeded(ip)
 				createSession(w, r, saleID)
 				logCat(strSum+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(v)+" valid", formCat)
 				w.Write([]byte("ok"))
 			} else {
+				if loginFailed(ip) {
+					fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
+				}
 				logCat(strSum+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(v)+" invalid", formCat)
 				w.Write([]byte("fail"))
 			}
@@ -692,12 +714,9 @@ func sendLeadEmail(lead LeadRecord, r *http.Request) {
 		return // notifications not configured
 	}
 
-	// Client IP: a reverse proxy sets x-real-ip; fall back to RemoteAddr for
-	// a direct connection.
-	ip := r.Header.Get("x-real-ip")
-	if ip == "" {
-		ip, _, _ = net.SplitHostPort(r.RemoteAddr)
-	}
+	// Client IP, from the same helper the login blocklist uses. x-real-ip is
+	// not it: a proxy may pass a client-supplied value through untouched.
+	ip := clientIP(r)
 
 	var b strings.Builder
 	b.WriteString("New contact form submission\n\n")
@@ -1033,7 +1052,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.81")
+	fmt.Println(" Starting SRVsite version 0.82")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.
@@ -1045,6 +1064,10 @@ func main() {
 	// everybody out, then keep them flushed in the background.
 	loadSessions()
 	go flushSessions()
+
+	// Addresses blocked for repeated failed logins, read once here so a
+	// blocked request costs a map lookup rather than a file read.
+	loadBlockedIPs()
 
 	// This dir contains images, style.css, javascript, etc.
 	http.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("assets"))))
