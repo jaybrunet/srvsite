@@ -194,7 +194,8 @@ you are redirected to the members page at `/members`.
 
 | File | Role |
 | --- | --- |
-| `srvsite.go` | The whole server. |
+| `srvsite.go` | The server: pages, content, logins, contact form. |
+| `ipblock.go` | Login blocking: the failed-login counter, loading and appending `blocked_ips.txt`, and the client address taken from `X-Forwarded-For`. |
 | `srvsite.toml` | Port, site title, contact address, pages. |
 | `head.srv`, `top.srv`, `nav.srv`, `foot.srv` | Page chrome. |
 | `home.srv`, `members.srv`, `blog.srv` | Page bodies. |
