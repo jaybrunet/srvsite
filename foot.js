@@ -88,8 +88,9 @@
 		var email = document.getElementById('contact-email');
 		var message = document.getElementById('contact-message');
 		var done = document.getElementById('contact-done');
+		var failed = document.getElementById('contact-failed');
 
-		button.addEventListener('click', function () {
+		button.addEventListener('click', async function () {
 			var n = name ? name.value.trim() : '';
 			var e = email ? email.value.trim() : '';
 			var m = message ? message.value.trim() : '';
@@ -97,7 +98,23 @@
 				if (done) done.style.display = 'none';
 				return;
 			}
-			sendForm('srvsite_contact', JSON.stringify({ name: n, email: e, message: m }));
+			// Thank the visitor only once the store has confirmed the lead.
+			// The server answers "fail" when it would not save, and clearing
+			// the fields on that would destroy the only copy the visitor has.
+			// On failure the text is kept so retrying costs nothing.
+			var stored = false;
+			try {
+				var resp = await sendForm('srvsite_contact', JSON.stringify({ name: n, email: e, message: m }));
+				stored = (await resp.text()).trim() === 'ok';
+			} catch (err) {
+				stored = false;
+			}
+			if (!stored) {
+				if (done) done.style.display = 'none';
+				if (failed) failed.style.display = '';
+				return;
+			}
+			if (failed) failed.style.display = 'none';
 			flash(done, 4000);
 			if (name) name.value = '';
 			if (email) email.value = '';

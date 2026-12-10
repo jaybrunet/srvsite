@@ -151,5 +151,6 @@
 		<textarea id="contact-message" placeholder="how can we help?"></textarea>
 		<input id="contact-submit" type="button" value="Send" class="pj-submit" />
 		<span id="contact-done" style="display:none;color:var(--sage);margin-left:.6em;">Thanks, message sent.</span>
+		<span id="contact-failed" style="display:none;color:#b4453a;margin-left:.6em;">Sorry, that did not send. Please try again.</span>
 	</form>
 </div>
