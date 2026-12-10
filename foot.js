@@ -53,7 +53,7 @@
 		button.addEventListener('click', async function () {
 			var key = input.value.trim();
 			var message = button.parentNode.querySelector('div');
-			if (key.length < 35) {
+			if (key.length < 6) {
 				flash(message, 3333);
 				return;
 			}

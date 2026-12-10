@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.83 by Jay Brunet jay@pjbrunet.com
+Version 0.84 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -46,6 +46,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -267,13 +268,37 @@ func atomicWriteFile(name string, data []byte) error {
 
 //===== INCOMING FORMS & AJAX
 
+// formCatOf is the part of a form field name after the last underscore:
+// "srvsite_contact" -> "contact". A name with no underscore is its own
+// category, as it always was.
+func formCatOf(k string) string {
+	if i := strings.LastIndex(k, "_"); i >= 0 {
+		return k[i+1:]
+	}
+	return k
+}
+
+// loginKeys returns the names of the login fields in the body, sorted so that
+// nothing the runtime chose can decide what happens. Every one is tried; see
+// maxLoginLogLines for why the count is not capped here.
+func loginKeys(t map[string]string) []string {
+	keys := make([]string, 0, 1)
+	for k := range t {
+		if formCatOf(k) == "login" {
+			keys = append(keys, k)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
 // handleForm receives a single-key JSON object from the browser, e.g.
 //
 //	{"srvsite_contact":"{\"name\":\"...\",\"email\":\"...\",\"message\":\"...\"}"}
 //	{"srvsite_login":"DEMO0001-...."}
 //
-// The part after the last underscore is the "category". Add a new case below
-// to handle a new kind of form.
+// The part after the last underscore is the "category". Login is handled
+// first and separately; add other categories to the loop below.
 func handleForm(w http.ResponseWriter, r *http.Request) {
 
 	type MyData map[string]string
@@ -304,7 +329,42 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Process incoming AJAX values
+	// Login is handled once, here, and never inside a map walk: the walk's
+	// order is the runtime's to choose, so the response, the failure counter
+	// and the blocklist would all depend on which field came first.
+	//
+	// A body carrying a valid key succeeds, whatever else it carries. Only a
+	// body with no valid key can count as a failure: otherwise a stray extra
+	// *_login field could block the address of a real customer who sent a
+	// correct key.
+	if keys := loginKeys(t); len(keys) > 0 {
+		fail := func() {
+			if loginFailed(ip) {
+				fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
+			}
+			logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(t[keys[0]])+" invalid", "login")
+			w.Write([]byte("fail"))
+		}
+
+		candidates := make([]string, len(keys))
+		for i, k := range keys {
+			candidates[i] = t[k]
+		}
+		good, saleID, found := verifyLicenseKeys(candidates, maxLoginLogLines)
+		if !found {
+			fail()
+			return
+		}
+
+		loginSucceeded(ip)
+		createSession(w, r, saleID)
+		logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(good)+" valid", "login")
+		w.Write([]byte("ok"))
+		return
+	}
+
+	// Everything else. No security decision is taken here, only logging and
+	// saving, so the order of this walk does not matter.
 	for k, v := range t {
 
 		// Checksum of user-agent, helpful to follow logs.
@@ -313,35 +373,16 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		v = sanitizeLog(v)
 		update := strSum + " " + time.Now().Format("15:04:05 1-2-06") + " " + v
 
-		// get string after the underscore
-		formCat := k[strings.LastIndex(k, "_")+1:]
-
-		switch formCat {
+		switch formCatOf(k) {
 		case "contact":
 			// A public contact-form submission: append it to leads.json and
 			// (if configured) email the address in srvsite.toml.
 			saveLead(v, r)
-			logCat(update, formCat)
-
-		case "login":
-			found, saleID := verifyLicenseKey(v)
-			if found {
-				loginSucceeded(ip)
-				createSession(w, r, saleID)
-				logCat(strSum+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(v)+" valid", formCat)
-				w.Write([]byte("ok"))
-			} else {
-				if loginFailed(ip) {
-					fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
-				}
-				logCat(strSum+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(v)+" invalid", formCat)
-				w.Write([]byte("fail"))
-			}
-			return
+			logCat(update, "contact")
 
 		default:
 			// invalid AJAX
-			fmt.Println("\033[0;33m" + formCat + "\033[0m " + update)
+			fmt.Println("\033[0;33m" + formCatOf(k) + "\033[0m " + update)
 		}
 	} // should only have one key/value pair
 
@@ -656,19 +697,47 @@ func GetSaleIDByLicenseKey(target string) (bool, string) {
 	return false, ""
 }
 
-func verifyLicenseKey(licenseKey string) (bool, string) { // VERIFY LOGINS
-	// License key comes from AJAX via the login form
-	if len(licenseKey) == 35 { // Off to a good start
-		found, saleID := GetSaleIDByLicenseKey(licenseKey)
-		if found {
-			return true, saleID
-		} else {
-			fmt.Println("\033[0;31minvalid\033[0m licenseKey " + maskKey(licenseKey))
-		}
-	} else {
-		fmt.Println("\033[0;31mbad\033[0m licenseKey " + maskKey(licenseKey))
+// A license key is not ours to format: this engine mints none, and a key may
+// come from SRVpress or from a Gumroad sale, which are not all 35 characters.
+// These are sanity bounds on a key-shaped string; the lookup is the real check.
+const (
+	minLicenseKeyLen = 6
+	maxLicenseKeyLen = 128
+)
+
+// verifyLicenseKeys checks every candidate against ONE read of users.json and
+// returns the first match in the order given, so a caller that passes its
+// candidates in a defined order gets a defined answer. Calling
+// verifyLicenseKey per candidate would be one read per candidate, and the
+// caller's body decides how many candidates there are.
+//
+// Candidates from index logFor on are still checked, only not printed: a
+// login post must not be able to grow the console unboundedly.
+func verifyLicenseKeys(candidates []string, logFor int) (string, string, bool) {
+	recs, err := LoadLicenseRecords()
+	if err != nil {
+		fmt.Println("users.json: " + err.Error())
+		return "", "", false
 	}
-	return false, ""
+	byKey := make(map[string]string, len(recs))
+	for _, rec := range recs {
+		byKey[rec.LicenseKey] = rec.SaleID
+	}
+	for i, k := range candidates {
+		if n := len(k); n < minLicenseKeyLen || n > maxLicenseKeyLen {
+			if i < logFor {
+				fmt.Println("\033[0;31mbad\033[0m licenseKey " + maskKey(k))
+			}
+			continue
+		}
+		if saleID, ok := byKey[k]; ok {
+			return k, saleID, true
+		}
+		if i < logFor {
+			fmt.Println("\033[0;31minvalid\033[0m licenseKey " + maskKey(k))
+		}
+	}
+	return "", "", false
 }
 
 //===== CONTACT FORM (leads)

@@ -131,7 +131,7 @@
 	<form id="license-login-form" style="border:0;">
 		<div style="font-size:16px;">
 			<em>Client key</em>
-			<input id="license-input" type="text" placeholder="DEMO0001-00000000-00000000-00000001" value="" maxlength="35" class="pj-input" />
+			<input id="license-input" type="text" placeholder="DEMO0001-00000000-00000000-00000001" value="" maxlength="64" class="pj-input" />
 			<input id="license-submit-input" type="button" value="Login" class="pj-submit" />
 			<div style="display:none;color:#E88;">That key was not accepted.</div>
 		</div>

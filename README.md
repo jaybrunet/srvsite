@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.83 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.84 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -180,8 +180,19 @@ to log in. These keys are intentionally different from any real deployment and
 | `DEMO-0001` | `DEMO0001-11111111-22222222-33333333` | example user |
 | `DEMO-0002` | `DEMO0002-44444444-55555555-66666666` | example user |
 
-A valid key is exactly **35 characters**. Log in from the homepage; on success
-you are redirected to the members page at `/members`.
+A key must be **6 to 128 characters** (`minLicenseKeyLen` / `maxLicenseKeyLen`
+in `srvsite.go`). Those are sanity bounds on a key-shaped string, not a format:
+this engine mints no keys of its own, so the format is whatever SRVpress, Gumroad
+or whoever sold the key uses, and the lookup in `users.json` is the real check.
+Log in from the homepage; on success you are redirected to the members page at
+`/members`.
+
+A login POST may carry several `*_login` fields. All of them are tried, in sorted
+name order, so a body with a valid key anywhere in it succeeds and only a body
+with no valid key counts as a failed login. Since the body decides how many
+fields there are, the request is bounded on cost instead: it reads `users.json`
+exactly once, however many keys it carries, and prints at most
+`maxLoginLogLines` (4) console lines.
 
 > There is **no admin role** and **no built-in user editor** in this version —
 > `users.json` is edited by hand. It is **git-ignored** (only the
@@ -210,6 +221,13 @@ you are redirected to the members page at `/members`.
 
 ## Release version history
 
+* **v0.84** — Login is handled once, before the form loop, and no longer from
+  inside a map walk: every `*_login` field is tried in sorted order against ONE
+  read of `users.json`, so a valid key is never beaten by a sibling field and a
+  body with thousands of fields costs no more than a body with one. Output per
+  post is capped at `maxLoginLogLines`. Keys are sanity-checked as 6-128
+  characters instead of exactly 35, so a key from another seller (Gumroad's are
+  36) is no longer refused.
 * **v0.83** — Listens on loopback only. The port set in `srvsite.toml` is bound
   to `127.0.0.1` instead of every interface, so the reverse proxy is the only
   route in and the proxy header used for login blocking cannot be supplied by
@@ -247,4 +265,4 @@ you are redirected to the members page at `/members`.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.83 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.84 by Jay Brunet <jay@pjbrunet.com>*
