@@ -279,8 +279,9 @@ func formCatOf(k string) string {
 }
 
 // loginKeys returns the names of the login fields in the body, sorted so that
-// nothing the runtime chose can decide what happens. Every one is tried; see
-// maxLoginLogLines for why the count is not capped here.
+// nothing the runtime chose can decide what happens. Every one is tried: a cap
+// on the count would let a caller choose which candidates are seen, and a real
+// key sorted past the cap would be counted as a failure.
 func loginKeys(t map[string]string) []string {
 	keys := make([]string, 0, 1)
 	for k := range t {
@@ -338,21 +339,38 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 	// *_login field could block the address of a real customer who sent a
 	// correct key.
 	if keys := loginKeys(t); len(keys) > 0 {
-		fail := func() {
-			if loginFailed(ip) {
-				fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
-			}
-			logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(t[keys[0]])+" invalid", "login")
-			w.Write([]byte("fail"))
-		}
-
 		candidates := make([]string, len(keys))
 		for i, k := range keys {
 			candidates[i] = t[k]
 		}
-		good, saleID, found := verifyLicenseKeys(candidates, maxLoginLogLines)
+		good, saleID, found := verifyLicenseKeys(candidates)
+
+		// One console line per login post, whatever it carried. The line
+		// names the key that came closest to being right -- the valid one on
+		// success, otherwise the first candidate we looked at -- so a failed
+		// login is still identifiable without the body deciding the size of
+		// the log.
+		shown := candidates[0]
+		if found {
+			shown = good
+		}
+		// "bad" is a key we could not look up: wrong length, so never in
+		// users.json, so never worth a read. It is not a lookup miss and a
+		// reader of the log needs to tell them apart.
+		verdict := "\033[0;31mbad\033[0m"
+		if found {
+			verdict = "\033[0;32mvalid\033[0m"
+		} else if n := len(shown); n >= minLicenseKeyLen && n <= maxLicenseKeyLen {
+			verdict = "\033[0;31minvalid\033[0m"
+		}
+		fmt.Println(verdict + " licenseKey " + maskKey(shown) + " " + strconv.Itoa(len(candidates)) + " candidate(s)")
+
 		if !found {
-			fail()
+			if loginFailed(ip) {
+				fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
+			}
+			logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(candidates[0])+" invalid", "login")
+			w.Write([]byte("fail"))
 			return
 		}
 
@@ -701,30 +719,32 @@ const (
 // alternative -- a lookup per candidate -- is one read per candidate, and the
 // caller's body decides how many candidates there are.
 //
-// Candidates from index logFor on are still checked, only not printed: a
-// login post must not be able to grow the console unboundedly.
-func verifyLicenseKeys(candidates []string, logFor int) (string, string, bool) {
+// It prints nothing. The count of candidates comes from the request body, so
+// any line printed per candidate is a line the caller chose to write: the
+// caller logs one line for the whole post instead, whether it carried one
+// field or thirty thousand.
+func verifyLicenseKeys(candidates []string) (string, string, bool) {
 	recs, err := LoadLicenseRecords()
 	if err != nil {
 		fmt.Println("users.json: " + err.Error())
 		return "", "", false
 	}
+	// First record wins for a duplicate key. The map is built to answer
+	// "is this key known", not "which record is this" -- and the record an
+	// earlier linear scan would have found is the first one in the file.
+	// A hand-edited users.json can repeat a key, so the two must agree.
 	byKey := make(map[string]string, len(recs))
 	for _, rec := range recs {
-		byKey[rec.LicenseKey] = rec.SaleID
+		if _, seen := byKey[rec.LicenseKey]; !seen {
+			byKey[rec.LicenseKey] = rec.SaleID
+		}
 	}
-	for i, k := range candidates {
+	for _, k := range candidates {
 		if n := len(k); n < minLicenseKeyLen || n > maxLicenseKeyLen {
-			if i < logFor {
-				fmt.Println("\033[0;31mbad\033[0m licenseKey " + maskKey(k))
-			}
-			continue
+			continue // not key-shaped; never worth a lookup
 		}
 		if saleID, ok := byKey[k]; ok {
 			return k, saleID, true
-		}
-		if i < logFor {
-			fmt.Println("\033[0;31minvalid\033[0m licenseKey " + maskKey(k))
 		}
 	}
 	return "", "", false

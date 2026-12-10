@@ -19,13 +19,6 @@ const (
 	// short message; nothing legitimate is close to this.
 	maxFormBytes = 64 << 10
 
-	// Console lines one login post may print while trying keys. Every login
-	// field in the body is tried -- that is what keeps a stray sibling from
-	// hiding a real key -- but a 64 KB body holds thousands of fields, and
-	// each miss prints a line. The attempt is bounded by one users.json read
-	// per post; the noise is bounded here.
-	maxLoginLogLines = 4
-
 	// Addresses with a counter kept in memory. Counters are only useful for
 	// an address that has not yet reached three, and those are cheap, but a
 	// botnet could still grow the map. Past this size, the oldest go.

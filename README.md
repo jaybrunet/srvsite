@@ -189,10 +189,12 @@ Log in from the homepage; on success you are redirected to the members page at
 
 A login POST may carry several `*_login` fields. All of them are tried, in sorted
 name order, so a body with a valid key anywhere in it succeeds and only a body
-with no valid key counts as a failed login. Since the body decides how many
-fields there are, the request is bounded on cost instead: it reads `users.json`
-exactly once, however many keys it carries, and prints at most
-`maxLoginLogLines` (4) console lines.
+with no valid key counts as a failed login. The body decides how many fields
+there are, so the work must not grow with them: the request reads `users.json`
+exactly once however many keys it carries, and writes one console line -- one,
+not one per candidate. A failure still counts as a failure even when it is the
+one line, so ten thousand candidates is one missed login towards the block, not
+ten thousand and not zero.
 
 > There is **no admin role** and **no built-in user editor** in this version —
 > `users.json` is edited by hand. It is **git-ignored** (only the
@@ -224,10 +226,10 @@ exactly once, however many keys it carries, and prints at most
 * **v0.84** — Login is handled once, before the form loop, and no longer from
   inside a map walk: every `*_login` field is tried in sorted order against ONE
   read of `users.json`, so a valid key is never beaten by a sibling field and a
-  body with thousands of fields costs no more than a body with one. Output per
-  post is capped at `maxLoginLogLines`. Keys are sanity-checked as 6-128
-  characters instead of exactly 35, so a key from another seller (Gumroad's are
-  36) is no longer refused.
+  body with thousands of fields costs no more than a body with one, and prints
+  one line, so the log cannot be grown from a request. Keys are sanity-checked
+  as 6-128 characters instead of exactly 35, so a key from another seller
+  (Gumroad's are 36) is no longer refused.
 * **v0.83** — Listens on loopback only. The port set in `srvsite.toml` is bound
   to `127.0.0.1` instead of every interface, so the reverse proxy is the only
   route in and the proxy header used for login blocking cannot be supplied by
