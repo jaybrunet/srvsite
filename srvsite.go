@@ -259,7 +259,15 @@ func maskKey(k string) string {
 	if len(k) <= 12 {
 		return "****"
 	}
-	return k[:8] + "-****-" + k[len(k)-4:]
+	// The head is echoed to the console and login.log, so it must not carry
+	// control bytes: eight is enough for ESC[2J ESC[H to clear the pane.
+	head := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return '_'
+		}
+		return r
+	}, k[:8])
+	return head + "-****-" + k[len(k)-4:]
 }
 
 // Longest run of caller-supplied text kept in one log line. A real path or a
@@ -429,11 +437,11 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		// (if configured) email the address in srvsite.toml.
 		v := sanitizeLog(t[contact])
 		saveLead(v, r)
-		logCat(strSum+" "+now+" "+v, "contact")
+		logCat(strSum+" "+now+" "+clipLog(v, maxLoggedField), "contact")
 	} else if len(names) > 0 {
 		// invalid AJAX
 		k := names[0]
-		fmt.Println("\033[0;33m" + formCatOf(k) + "\033[0m " + strSum + " " + now + " " + sanitizeLog(t[k]))
+		fmt.Println("\033[0;33m" + formCatOf(k) + "\033[0m " + strSum + " " + now + " " + clipLog(sanitizeLog(t[k]), maxLoggedField))
 	}
 
 } // handleForm
@@ -672,12 +680,17 @@ func flushSessions() {
 
 //===== LOGS
 
-// Basic sanitizer of incoming AJAX values for logs.
+// Strip control bytes from an incoming AJAX value. ESC from a body value reaches a tmux pane, where it can
+// clear the screen and paint text over the log the operator is reading. Length
+// is NOT bounded here, because this same value is parsed and stored in
+// leads.json; cutting it would truncate a real message mid-JSON.
 func sanitizeLog(input string) string {
-	// Replace newlines to prevent log injection
-	input = strings.ReplaceAll(input, "\n", " ")
-	input = strings.ReplaceAll(input, "\r", " ")
-	return input
+	return strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, input)
 }
 
 // Security warning, the code calling this is responsible for ensuring (category).log is safe.
@@ -818,6 +831,14 @@ func verifyLicenseKeys(candidates []string) (string, string, bool) {
 // walked straight past by a distributed sender.
 const maxLeadMailsPerHour = 30
 
+// A contact form is a short message, not a file transfer. These only cap what
+// one submission may occupy in leads.json; honest submissions are far below.
+const (
+	maxLeadNameLen    = 200
+	maxLeadEmailLen   = 320
+	maxLeadMessageLen = 8192
+)
+
 var (
 	leadMailMu     sync.Mutex
 	leadMailWindow time.Time
@@ -840,6 +861,11 @@ type LeadRecord struct {
 func saveLead(v string, r *http.Request) {
 	var newLead LeadRecord
 	json.Unmarshal([]byte(v), &newLead)
+	// Bound the stored fields after parsing, never before: cutting the JSON
+	// string first would leave invalid JSON and silently save an empty lead.
+	newLead.Name = clipLog(newLead.Name, maxLeadNameLen)
+	newLead.Email = clipLog(newLead.Email, maxLeadEmailLen)
+	newLead.Message = clipLog(newLead.Message, maxLeadMessageLen)
 	newLead.When = time.Now().Format("2006-01-02 15:04:05")
 
 	var leads []LeadRecord
