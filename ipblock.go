@@ -23,6 +23,11 @@ const (
 	// an address that has not yet reached three, and those are cheap, but a
 	// botnet could still grow the map. Past this size, the oldest go.
 	maxTrackedAddr = 10000
+
+	// Longest value still an address. IPv6 in its longest form is 45 bytes, so
+	// anything longer came from a forwarding header the client wrote. It would
+	// otherwise be stored whole in blocked_ips.txt and used whole as a map key.
+	maxAddressLen = 45
 )
 
 // The human-editable blocklist, next to the other state files (users.json,
@@ -74,6 +79,12 @@ func clientIP(r *http.Request) string {
 			xff = xff[i+1:]
 		}
 		if ip := strings.TrimSpace(xff); ip != "" {
+			// Nothing in front of this server is guaranteed to rewrite the
+			// header, so this value may be the client's own, and it is what
+			// keys the failure counter and what blocked_ips.txt records.
+			if len(ip) > maxAddressLen {
+				ip = ip[:maxAddressLen]
+			}
 			return ip
 		}
 	}

@@ -51,6 +51,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/BurntSushi/toml"
 )
@@ -229,8 +230,13 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 	fmt.Fprintf(w, "</body></html>")
 
 	// Log to console. Check on this in a tmux session. Ignores 404s.
+	//
+	// This is the one line a visitor reaches without a login or a form, so both
+	// fields are bounded: the path arrives here percent-decoded (a %0a is a real
+	// newline by now) and the Referer is whatever the client sent.
 	strSum := sumASCII(r.Header.Get("User-Agent") + clientIP(r))
-	fmt.Println(strSum + " " + time.Now().Format("3:04pm 1-2-2006") + " " + r.URL.Path + " " + r.Header.Get("Referer"))
+	fmt.Println(strSum + " " + time.Now().Format("3:04pm 1-2-2006") + " " +
+		clipLog(r.URL.Path, maxLoggedField) + " " + clipLog(r.Header.Get("Referer"), maxLoggedField))
 } // drawPage
 
 //===== MISC
@@ -254,6 +260,26 @@ func maskKey(k string) string {
 		return "****"
 	}
 	return k[:8] + "-****-" + k[len(k)-4:]
+}
+
+// Longest run of caller-supplied text kept in one log line. A real path or a
+// real Referer is short; nothing legitimate is near this. The bound exists
+// because both values reach the log straight from the request: without it the
+// caller picks the size of the line, and a single anonymous GET with a
+// 60000-byte Referer was measured writing exactly that many bytes.
+const maxLoggedField = 256
+
+// clipLog bounds caller-supplied text for one log line, cutting on a rune
+// boundary so a multi-byte character is never left half-written.
+func clipLog(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	cut := max
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut] + "..."
 }
 
 // Write a file atomically (temp file + rename) so a crash or a partial write
@@ -786,6 +812,18 @@ func verifyLicenseKeys(candidates []string) (string, string, bool) {
 
 //===== CONTACT FORM (leads)
 
+// Mail budget, shared by every lead the site sends. Deliberately NOT per
+// address: a lead is saved on every post, but mail leaves the machine, and the
+// owner's inbox is the limit being defended. A per-address budget would be
+// walked straight past by a distributed sender.
+const maxLeadMailsPerHour = 30
+
+var (
+	leadMailMu     sync.Mutex
+	leadMailWindow time.Time
+	leadMailSent   int
+)
+
 // A generic contact-form submission. The browser posts one JSON object:
 //
 //	{"name":"...","email":"...","message":"..."}
@@ -845,6 +883,22 @@ func sendLeadEmail(lead LeadRecord, r *http.Request) {
 	fmt.Fprintf(&b, "Site: %s\n", siteCfg.SiteTitle)
 
 	subject := "New message on " + siteCfg.SiteTitle
+
+	// One post buys one saved lead and, at most, one mail. The saved lead is
+	// the record; the mail is a notification, so dropping it once the budget is
+	// spent costs nothing the owner cannot read from leads.json.
+	leadMailMu.Lock()
+	now := time.Now()
+	if leadMailWindow.IsZero() || now.Sub(leadMailWindow) >= time.Hour {
+		leadMailWindow, leadMailSent = now, 0
+	}
+	if leadMailSent >= maxLeadMailsPerHour {
+		leadMailMu.Unlock()
+		fmt.Println("\033[0;33mlead mail skipped\033[0m hourly budget of " + strconv.Itoa(maxLeadMailsPerHour) + " reached")
+		return
+	}
+	leadMailSent++
+	leadMailMu.Unlock()
 
 	cmd := exec.Command("mail", "-s", subject, siteCfg.LeadsEmail)
 	cmd.Stdin = strings.NewReader(b.String())
