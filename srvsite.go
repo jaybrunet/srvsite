@@ -687,16 +687,6 @@ func GetLicenseKeyBySaleID(target string) (bool, string) {
 	return false, ""
 }
 
-func GetSaleIDByLicenseKey(target string) (bool, string) {
-	recs, _ := LoadLicenseRecords()
-	for _, rec := range recs {
-		if rec.LicenseKey == target {
-			return true, rec.SaleID
-		}
-	}
-	return false, ""
-}
-
 // A license key is not ours to format: this engine mints none, and a key may
 // come from SRVpress or from a Gumroad sale, which are not all 35 characters.
 // These are sanity bounds on a key-shaped string; the lookup is the real check.
@@ -707,8 +697,8 @@ const (
 
 // verifyLicenseKeys checks every candidate against ONE read of users.json and
 // returns the first match in the order given, so a caller that passes its
-// candidates in a defined order gets a defined answer. Calling
-// verifyLicenseKey per candidate would be one read per candidate, and the
+// candidates in a defined order gets a defined answer. The obvious
+// alternative -- a lookup per candidate -- is one read per candidate, and the
 // caller's body decides how many candidates there are.
 //
 // Candidates from index logFor on are still checked, only not printed: a
