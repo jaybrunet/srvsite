@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.84 by Jay Brunet jay@pjbrunet.com
+Version 0.84.1 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -349,27 +349,18 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		// names the key that came closest to being right -- the valid one on
 		// success, otherwise the first candidate we looked at -- so a failed
 		// login is still identifiable without the body deciding the size of
-		// the log.
-		shown := candidates[0]
+		// the log. The verdict describes the whole body, not that one key.
+		shown, verdict, colour := candidates[0], verdictFor(candidates), "\033[0;31m"
 		if found {
-			shown = good
+			shown, verdict, colour = good, verdictValid, "\033[0;32m"
 		}
-		// "bad" is a key we could not look up: wrong length, so never in
-		// users.json, so never worth a read. It is not a lookup miss and a
-		// reader of the log needs to tell them apart.
-		verdict := "\033[0;31mbad\033[0m"
-		if found {
-			verdict = "\033[0;32mvalid\033[0m"
-		} else if n := len(shown); n >= minLicenseKeyLen && n <= maxLicenseKeyLen {
-			verdict = "\033[0;31minvalid\033[0m"
-		}
-		fmt.Println(verdict + " licenseKey " + maskKey(shown) + " " + strconv.Itoa(len(candidates)) + " candidate(s)")
+		fmt.Println(colour + verdict + "\033[0m licenseKey " + maskKey(shown) + " " + strconv.Itoa(len(candidates)) + " candidate(s)")
 
 		if !found {
 			if loginFailed(ip) {
 				fmt.Println("\033[0;31mblocked\033[0m " + ip + " after " + strconv.Itoa(maxLoginFailures) + " failed logins")
 			}
-			logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(candidates[0])+" invalid", "login")
+			logCat(sumASCII(r.Header.Get("User-Agent")+ip)+" "+time.Now().Format("15:04:05 1-2-06")+" "+maskKey(shown)+" "+verdict, "login")
 			w.Write([]byte("fail"))
 			return
 		}
@@ -381,28 +372,43 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Everything else. No security decision is taken here, only logging and
-	// saving, so the order of this walk does not matter.
-	for k, v := range t {
+	// Everything else. A form posts exactly one key/value pair, so at most ONE
+	// of these fields is the real submission. The count comes from the body, so
+	// nothing here may repeat per field: a 64 KB post carrying 783 *_contact
+	// fields once wrote 783 leads, 783 log lines and 783 emails.
+	//
+	// The field is chosen rather than walked, so the runtime's order cannot pick
+	// it either: names are sorted and the first contact field wins, and with no
+	// contact field the lowest-sorted name is what gets reported.
+	//
+	// Checksum of user-agent, helpful to follow logs.
+	strSum := sumASCII(r.Header.Get("User-Agent") + clientIP(r))
+	now := time.Now().Format("15:04:05 1-2-06")
 
-		// Checksum of user-agent, helpful to follow logs.
-		strSum := sumASCII(r.Header.Get("User-Agent") + clientIP(r))
+	names := make([]string, 0, len(t))
+	for k := range t {
+		names = append(names, k)
+	}
+	sort.Strings(names)
 
-		v = sanitizeLog(v)
-		update := strSum + " " + time.Now().Format("15:04:05 1-2-06") + " " + v
-
-		switch formCatOf(k) {
-		case "contact":
-			// A public contact-form submission: append it to leads.json and
-			// (if configured) email the address in srvsite.toml.
-			saveLead(v, r)
-			logCat(update, "contact")
-
-		default:
-			// invalid AJAX
-			fmt.Println("\033[0;33m" + formCatOf(k) + "\033[0m " + update)
+	var contact string
+	for _, k := range names {
+		if formCatOf(k) == "contact" {
+			contact = k
+			break
 		}
-	} // should only have one key/value pair
+	}
+	if contact != "" {
+		// A public contact-form submission: append it to leads.json and
+		// (if configured) email the address in srvsite.toml.
+		v := sanitizeLog(t[contact])
+		saveLead(v, r)
+		logCat(strSum+" "+now+" "+v, "contact")
+	} else if len(names) > 0 {
+		// invalid AJAX
+		k := names[0]
+		fmt.Println("\033[0;33m" + formCatOf(k) + "\033[0m " + strSum + " " + now + " " + sanitizeLog(t[k]))
+	}
 
 } // handleForm
 
@@ -713,6 +719,34 @@ const (
 	maxLicenseKeyLen = 128
 )
 
+// A key that could be in users.json, and so could be a lookup miss rather than
+// a malformed string. The two failures mean different things to whoever reads
+// the log: a short key is a typo, a key-shaped miss is a guess.
+func keyShaped(k string) bool {
+	return len(k) >= minLicenseKeyLen && len(k) <= maxLicenseKeyLen
+}
+
+// The words a login post is reported with. They describe the BODY, not one
+// key, because one line has to speak for every candidate it carried: a body
+// that carried a key-shaped miss was guessing, whatever else it also carried,
+// so that outranks a shape failure. Chosen here, once, rather than by whichever
+// branch happens to run first -- the first candidate is only sorted-first,
+// which is not a reason to call a guessing post a typo.
+const (
+	verdictValid   = "valid"
+	verdictInvalid = "invalid"
+	verdictBad     = "bad"
+)
+
+func verdictFor(candidates []string) string {
+	for _, k := range candidates {
+		if keyShaped(k) {
+			return verdictInvalid
+		}
+	}
+	return verdictBad
+}
+
 // verifyLicenseKeys checks every candidate against ONE read of users.json and
 // returns the first match in the order given, so a caller that passes its
 // candidates in a defined order gets a defined answer. The obvious
@@ -740,8 +774,8 @@ func verifyLicenseKeys(candidates []string) (string, string, bool) {
 		}
 	}
 	for _, k := range candidates {
-		if n := len(k); n < minLicenseKeyLen || n > maxLicenseKeyLen {
-			continue // not key-shaped; never worth a lookup
+		if !keyShaped(k) {
+			continue // never worth a lookup
 		}
 		if saleID, ok := byKey[k]; ok {
 			return k, saleID, true
@@ -1131,7 +1165,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.83")
+	fmt.Println(" Starting SRVsite version 0.84.1")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.

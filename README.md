@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.84 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.84.1 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -196,6 +196,17 @@ not one per candidate. A failure still counts as a failure even when it is the
 one line, so ten thousand candidates is one missed login towards the block, not
 ten thousand and not zero.
 
+That one line reports the whole body, not one key. A key-shaped miss outranks a
+malformed one: a body carrying both `ABCDE` and a plausible-looking key was
+guessing, so it is logged `invalid`, not `bad`. `bad` means every candidate was
+too short or too long to be in `users.json` at all. The same word goes to the
+console and to `login.log`.
+
+The same rule covers `/form` fields that are not logins. A form sends one
+key/value pair, so one post is at most one contact submission: a body carrying
+783 `*_contact` fields saves one lead, writes one `contact.log` line and sends
+one email, not 783 of each.
+
 > There is **no admin role** and **no built-in user editor** in this version —
 > `users.json` is edited by hand. It is **git-ignored** (only the
 > `.example` file is committed), so a real deployment's keys never reach the
@@ -223,6 +234,15 @@ ten thousand and not zero.
 
 ## Release version history
 
+* **v0.84.1** — One post is one event, everywhere in `/form`, not just for
+  logins. The catch-all branch ran per field, so a 64 KB body carrying 783
+  `*_contact` fields saved 783 leads, appended 783 `contact.log` lines and would
+  have sent 783 emails; a body of junk fields printed one console line per
+  field. Both now handle one field per post, chosen in sorted name order. The
+  login line's verdict also describes the whole body now: a key-shaped miss
+  outranks a too-short one, so a guessing post is `invalid` however its fields
+  sort, and `login.log` gets the same word as the console (it used to say
+  `invalid` for everything, including bodies reported as `bad`).
 * **v0.84** — Login is handled once, before the form loop, and no longer from
   inside a map walk: every `*_login` field is tried in sorted order against ONE
   read of `users.json`, so a valid key is never beaten by a sibling field and a
@@ -267,4 +287,4 @@ ten thousand and not zero.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.84 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.84.1 by Jay Brunet <jay@pjbrunet.com>*
