@@ -81,43 +81,110 @@
 		});
 	}
 
+	// The contact form's client half. Two layers of checking, in the order a
+	// visitor meets them:
+	//   - the browser's own. The inputs carry required/type and the form is NOT
+	//     novalidate, so pressing Send on an empty form shows the native
+	//     "Please fill out this field" bubble on the first empty field and posts
+	//     nothing at all.
+	//   - this file's. Rules the browser cannot express -- ten phone digits, no
+	//     link in the message -- are reported the same way, as a bubble on the
+	//     field that failed, not as a sentence somewhere else on the page.
+	// A refusal must never scroll the visitor away from the field they are
+	// correcting, so nothing here moves the page.
 	function initContactForm() {
+		var form = document.getElementById('contact-form');
+		if (!form) return;
 		var button = document.getElementById('contact-submit');
 		if (!button) return;
 		var name = document.getElementById('contact-name');
 		var email = document.getElementById('contact-email');
+		var phone = document.getElementById('contact-phone');
 		var message = document.getElementById('contact-message');
 		var done = document.getElementById('contact-done');
 		var failed = document.getElementById('contact-failed');
 
+		function digits(s) { return (s.match(/\d/g) || []).length; }
+
+		// Each rule names its field and the sentence the browser shows in its
+		// own bubble, so the visitor is told where the problem is.
+		var rules = [
+			{ el: name, test: function (v) { return v.trim() !== ''; },
+			  says: 'Please enter your name.' },
+			{ el: email, test: function (v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()); },
+			  says: 'Please enter an email address we can reply to.' },
+			{ el: phone, test: function (v) { return digits(v) === 10 || (digits(v) === 11 && v.trim().charAt(0) === '+'); },
+			  says: 'Please enter a phone number with 10 digits.' },
+			{ el: message, test: function (v) { return v.trim() !== ''; },
+			  says: 'Please write a short message.' },
+			{ el: message, test: function (v) { return !/https?:\/\/|www\.|\.com\//i.test(v); },
+			  says: 'Please take the link out of your message; our form cannot accept links.' }
+		];
+
+		// A custom message sticks to its field until it is cleared, so editing
+		// has to clear it or the next submit fails on a stale bubble.
+		[name, email, phone, message].forEach(function (el) {
+			if (el) el.addEventListener('input', function () { el.setCustomValidity(''); });
+		});
+
 		button.addEventListener('click', async function () {
+			if (button.disabled) return;
+
+			// The browser has already refused an empty required field before this
+			// handler could run; these cover what it cannot check.
+			for (var i = 0; i < rules.length; i++) {
+				var el = rules[i].el;
+				if (!el) continue;
+				if (!rules[i].test(el.value)) {
+					el.setCustomValidity(rules[i].says);
+					if (el.reportValidity) el.reportValidity();
+					el.focus();
+					if (done) done.style.display = 'none';
+					return;
+				}
+				el.setCustomValidity('');
+			}
+
 			var n = name ? name.value.trim() : '';
 			var e = email ? email.value.trim() : '';
+			var p = phone ? phone.value.trim() : '';
 			var m = message ? message.value.trim() : '';
-			if (n.length < 1 || e.length < 3 || m.length < 2) {
-				if (done) done.style.display = 'none';
-				return;
-			}
-			// Thank the visitor only once the store has confirmed the lead.
-			// The server answers "fail" when it would not save, and clearing
-			// the fields on that would destroy the only copy the visitor has.
-			// On failure the text is kept so retrying costs nothing.
-			var stored = false;
+
+			button.disabled = true;
+			// Thank the visitor only once the store has confirmed the lead. The
+			// server answers "fail" when it would not save, and clearing the
+			// fields on that would destroy the only copy the visitor has. On
+			// failure the text is kept so retrying costs nothing.
+			var answer = '';
 			try {
-				var resp = await sendForm('srvsite_contact', JSON.stringify({ name: n, email: e, message: m }));
-				stored = (await resp.text()).trim() === 'ok';
+				var stamp = (await (await fetch((document.body.getAttribute('data-base-path') || '') + '/form',
+					{ cache: 'no-store' })).text()).trim();
+				var resp = await sendForm('srvsite_contact',
+				JSON.stringify({ name: n, email: e, phone: p, message: m, nonce: stamp }));
+				answer = (await resp.text()).trim();
 			} catch (err) {
-				stored = false;
+				answer = '';
 			}
-			if (!stored) {
+			button.disabled = false;
+
+			if (answer !== 'ok') {
 				if (done) done.style.display = 'none';
-				if (failed) failed.style.display = '';
+				if (failed) {
+					// fail:<field>:<sentence> names the field to blame; a bare
+					// "fail" is a storage problem, not the visitor's typing.
+					var parts = answer.split(':');
+					failed.textContent = parts.length >= 3
+						? parts.slice(2).join(':')
+						: 'Sorry, that did not send. Please try again.';
+					failed.style.display = '';
+				}
 				return;
 			}
 			if (failed) failed.style.display = 'none';
 			flash(done, 4000);
 			if (name) name.value = '';
 			if (email) email.value = '';
+			if (phone) phone.value = '';
 			if (message) message.value = '';
 		});
 

@@ -49,6 +49,22 @@
 		color: var(--ink);
 		width: 70%;
 	}
+	/* The honeypot is in the markup for scripts to fill in, so it must not be
+	   visible or reachable by keyboard -- but it must not be display:none either,
+	   since some bots skip fields they cannot see. */
+	#contact-panel .srv-hp {
+		position: absolute;
+		left: -9999px;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}
+	/* A refusal must not move the page. Pressing Send on a form that does not
+	   fit the window focuses the first empty field, and the browser would
+	   otherwise scroll it to the very top -- under any fixed or sticky header.
+	   The padding goes on the scroller, not on the field: scroll-margin on the
+	   field does not affect a focus-driven scroll. */
+	html { scroll-padding-top: 5em; }
 	#contact-panel {
 		background-color: var(--ink-panel);
 		border-radius: 10px;
@@ -146,9 +162,20 @@
 <div id="contact-panel">
 	<strong class="srv-gold">Get in touch</strong>
 	<form id="contact-form" style="border:0;">
-		<input id="contact-name" type="text" placeholder="your name" class="pj-input" style="width:14em;" />
-		<input id="contact-email" type="email" placeholder="you@example.com" class="pj-input" style="width:14em;" />
-		<textarea id="contact-message" placeholder="how can we help?"></textarea>
+		<input id="contact-name" type="text" name="name" placeholder="your name" class="pj-input" style="width:14em;" required autocomplete="name" aria-label="Your name" />
+		<input id="contact-email" type="email" name="email" placeholder="you@example.com" class="pj-input" style="width:14em;" required autocomplete="email" aria-label="Your email" />
+		<input id="contact-phone" type="tel" inputmode="tel" name="phone" placeholder="phone" class="pj-input" style="width:14em;" required autocomplete="tel" aria-label="Your phone number" />
+		<textarea id="contact-message" name="message" placeholder="how can we help?" required></textarea>
+		<!-- Filled in by scripts, not by people: a submission carrying it is
+		     answered with the success message and stored nowhere. -->
+		<div class="srv-hp" aria-hidden="true">
+			<label for="contact-website">Website</label>
+			<input id="contact-website" type="text" name="website" value="" tabindex="-1" autocomplete="off" />
+		</div>
+		<!-- type="button" on purpose: the page has no POST handler, so a real
+		     submit with no script would reload the page and put the message in
+		     the URL. foot.js calls reportValidity() instead, which shows the
+		     browser's own bubble without a navigation. -->
 		<input id="contact-submit" type="button" value="Send" class="pj-submit" />
 		<span id="contact-done" style="display:none;color:var(--sage);margin-left:.6em;">Thanks, message sent.</span>
 		<span id="contact-failed" style="display:none;color:#b4453a;margin-left:.6em;">Sorry, that did not send. Please try again.</span>

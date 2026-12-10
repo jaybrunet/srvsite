@@ -53,8 +53,11 @@ template source.
   (written `0600`, atomically).
 * **Login blocklist** — three failed logins from one address block it
   permanently, recorded in a plain-text file you can edit by hand.
-* **Generic contact form** — submissions append to `leads.json` and can be
-  emailed to an address set in the config.
+* **Spam-resistant contact form** — Name, Email, Phone and Message, appended to
+  `leads.json` and (if configured) emailed. A submission must carry the stamp the
+  page handed out, pass the field rules (ten phone digits, no links in the
+  message) and leave the hidden honeypot empty; the browser shows its own bubble
+  on the field that failed rather than a sentence somewhere else.
 * **Reverse-proxy friendly** — speaks plain HTTP; a proxy such as Caddy
   terminates TLS and forwards to the configured port.
 
@@ -233,6 +236,23 @@ one email, not 783 of each.
 | `foot.js` | The engine's own script (no library): login, contact form, scale-to-fit. |
 
 ## Release version history
+
+* **v0.85** — The contact form is worth filling in and not worth spamming.
+  It asks for Name, Email, Phone and Message (`phone` is new on `LeadRecord`;
+  the stamp and the honeypot are cleared before a record is written, so neither
+  ever lands in `leads.json`). `/form` now answers GET with a stamp: an
+  HMAC over a timestamp and random bytes, valid for 15 minutes, which
+  `foot.js` fetches when Send is pressed and sends inside the lead. A POST
+  without one is refused before anything is stored, mailed or logged — posting
+  straight at `/form` is what the bulk senders do, and against the 67 recorded
+  spam submissions on the site this was built for, the stamp alone stopped all
+  67. The key is still `srvsite_contact`: `formCatOf` splits it on the last
+  underscore and a base64url stamp contains one, which is why the stamp travels
+  inside the JSON. Field rules the browser cannot express are reported as a
+  native bubble on the field that failed (`fail:<field>:<sentence>`), the
+  `required` attributes are now on the inputs, and the honeypot is in the
+  markup. `handleForm` still answers 400 for a body it cannot parse, so a broken
+  sender is still told apart from a bulk one.
 
 * **v0.84.1** — One post is one event, everywhere in `/form`, not just for
   logins. The catch-all branch ran per field, so a 64 KB body carrying 783

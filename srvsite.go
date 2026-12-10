@@ -2,7 +2,7 @@
 
 SRVsite -- a tiny, database-free website engine.
 
-Version 0.84.1 by Jay Brunet jay@pjbrunet.com
+Version 0.85 by Jay Brunet jay@pjbrunet.com
 SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
 https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
 
@@ -336,6 +336,16 @@ func loginKeys(t map[string]string) []string {
 // first and separately; add other categories to the loop below.
 func handleForm(w http.ResponseWriter, r *http.Request) {
 
+	// GET is the stamp fetch: one round trip, then the POST that spends it.
+	// A visitor without JavaScript never reaches this, and is admitted by the
+	// cookie the contact page set instead (see stamped).
+	if r.Method == http.MethodGet {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, issueNonce())
+		return
+	}
+
 	type MyData map[string]string
 
 	// No form on this site sends more than a short message, so anything large
@@ -433,11 +443,44 @@ func handleForm(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if contact != "" {
-		// A public contact-form submission: append it to leads.json and
-		// (if configured) email the address in srvsite.toml.
+		// A public contact-form submission. The key must be a stamp this
+		// process issued (see leadform.go): a body posted straight at /form
+		// with no stamp is what the bulk senders do, and it is refused here
+		// before anything is stored, mailed or logged.
 		v := sanitizeLog(t[contact])
+		var sent LeadRecord
+		if err := json.Unmarshal([]byte(v), &sent); err != nil {
+			// Malformed is not the same as unstamped: keep answering 400, as
+			// this endpoint always has, so a broken sender is told apart from
+			// a bulk one.
+			logCat(strSum+" "+now+" rejected "+clipLog(v, maxLoggedField), "contact")
+			w.WriteHeader(http.StatusBadRequest)
+			w.Write([]byte("fail"))
+			return
+		}
+		// The stamp is the part a script will not have. It travels inside the
+		// lead rather than as the key, because formCatOf splits the key on the
+		// last underscore and a base64url stamp contains one.
+		if !checkNonce(sent.Nonce) {
+			fmt.Println("\033[0;33mform\033[0m refused a submission without a nonce")
+			logCat(strSum+" "+now+" rejected "+clipLog(v, maxLoggedField), "contact")
+			w.Write([]byte("fail"))
+			return
+		}
+		// A field left in the markup for a script to fill in. Answer with the
+		// success message and store nothing, so the sender learns nothing.
+		if strings.TrimSpace(sent.Website) != "" {
+			fmt.Println("\033[0;33mform\033[0m honeypot filled, nothing stored")
+			w.Write([]byte("ok"))
+			return
+		}
 		// The value is logged whether or not it was stored: when the store
 		// refuses a submission this line is the only surviving copy of it.
+		if bad, reason := leadRefusal(v); bad != "" {
+			logCat(strSum+" "+now+" rejected "+clipLog(v, maxLoggedField), "contact")
+			w.Write([]byte("fail:" + bad + ":" + reason))
+			return
+		}
 		if saveLead(v, r) {
 			logCat(strSum+" "+now+" "+clipLog(v, maxLoggedField), "contact")
 			w.Write([]byte("ok"))
@@ -845,6 +888,7 @@ const maxLeadMailsPerHour = 30
 const (
 	maxLeadNameLen    = 200
 	maxLeadEmailLen   = 320
+	maxLeadPhoneLen   = 60
 	maxLeadMessageLen = 8192
 )
 
@@ -867,8 +911,29 @@ var (
 type LeadRecord struct {
 	Name    string `json:"name"`
 	Email   string `json:"email"`
+	Phone   string `json:"phone"`
 	Message string `json:"message"`
+	// Website is the honeypot: a person never sees the field, so anything in
+	// it came from a script. Nonce is the stamp the page handed out. Neither is
+	// ever stored.
+	Website string `json:"website"`
+	Nonce   string `json:"nonce"`
 	When    string `json:"when"`
+}
+
+// leadRefusal applies leadChecks to a submission that arrived as JSON text and
+// returns the failing field and the sentence to show, or "" when it passes. It
+// is separate from saveLead so that a refusal can be explained rather than
+// answered with a bare "fail".
+func leadRefusal(v string) (field, says string) {
+	var l LeadRecord
+	if err := json.Unmarshal([]byte(v), &l); err != nil {
+		return "", ""
+	}
+	if c := firstBad(l); c != nil {
+		return c.field, c.says
+	}
+	return "", ""
 }
 
 // saveLead reports whether the submission reached leads.json. A submission
@@ -884,8 +949,13 @@ func saveLead(v string, r *http.Request) bool {
 	// string first would leave invalid JSON and lose the whole submission.
 	newLead.Name = clipLog(newLead.Name, maxLeadNameLen)
 	newLead.Email = clipLog(newLead.Email, maxLeadEmailLen)
+	newLead.Phone = clipLog(newLead.Phone, maxLeadPhoneLen)
 	newLead.Message = clipLog(newLead.Message, maxLeadMessageLen)
 	newLead.When = time.Now().Format("2006-01-02 15:04:05")
+	// Neither of these is part of an enquiry: the stamp is a session secret
+	// and the honeypot is empty on every real submission. Never write them out.
+	newLead.Nonce = ""
+	newLead.Website = ""
 
 	if !appendLead(newLead) {
 		return false
@@ -1298,7 +1368,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.84.1")
+	fmt.Println(" Starting SRVsite version 0.85")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.
