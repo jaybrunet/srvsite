@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.86 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.87 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -110,10 +110,37 @@ example.com {
 }
 ```
 
+Caddy's `handle` forwards the path **untrimmed** (`/demo/blog` reaches SRVsite as
+`/demo/blog`). Its sibling `handle_path` strips the prefix instead (`/blog`).
+Either is fine — set `base_path = "/demo"` for both — but know which one you
+wrote, because they are the two styles in the table below.
+
 Set `base_path = "/demo"` in `srvsite.toml` when you mount the site
 under a subdirectory like this, so that links, asset URLs and the AJAX
 endpoints all resolve through the prefix. Leave it `""` when serving from
 the root.
+
+**The config and the proxy are two halves of one setting; keep them in step.**
+`base_path` is what the *browser* is told, and it is not optional: with the
+site mounted at `example.com/demo/` but `base_path = ""`, the page tells
+`foot.js` that the endpoints are at `/form` and `/logout`, and the login form
+posts to `example.com/form` — the domain root, a different application — while
+the page itself still loads normally. The symptom is a site that renders
+correctly from the subdirectory but whose login and contact form silently do
+nothing.
+
+Both common proxy styles work:
+
+| Proxy forwards | `base_path` | Notes |
+| --- | --- | --- |
+| `/demo/x` untrimmed | `"/demo"` | e.g. `reverse_proxy` with no rewrite. |
+| `/x` (prefix stripped) | `"/demo"` | e.g. Caddy's `strip_path_prefix`. The engine still answers with prefixed URLs and redirects. |
+
+The prefix is matched as a whole path segment, and a trailing-slash redirect
+keeps it, so `/demo/blog/` → `/demo/blog` whichever way the proxy forwards.
+
+> If the site is reachable at both the root and a subdirectory at once, only
+> one of them can be correct: `base_path` is a single value. Serve it one way.
 
 `localhost` in the proxy configuration resolves to `127.0.0.1`, so the example
 above works unchanged. Because the port is not reachable from other machines,
@@ -225,6 +252,7 @@ one email, not 783 of each.
 | --- | --- |
 | `srvsite.go` | The server: pages, content, logins, contact form. |
 | `ipblock.go` | Login blocking: the failed-login counter, loading and appending `blocked_ips.txt`, and the client address taken from `X-Forwarded-For`. |
+| `leadform.go` | Contact-form rules: the stamp (`/form` answers GET with an HMAC nonce), the field checks and the sentences a refusal is explained with. |
 | `srvsite.toml` | Port, site title, contact address, pages. |
 | `head.srv`, `top.srv`, `nav.srv`, `foot.srv` | Page chrome. |
 | `home.srv`, `members.srv`, `blog.srv` | Page bodies. |
@@ -238,6 +266,19 @@ one email, not 783 of each.
 | `foot.js` | The engine's own script (no library): login, contact form, scale-to-fit. |
 
 ## Release version history
+
+* **v0.87** — Mounting the site under a subdirectory (`base_path`) works with
+  the proxy styles people actually use. Two faults, both of the same kind:
+  the engine answered with a path it had received from behind the proxy, not
+  one the browser could use. A trailing slash now redirects to the prefixed
+  path (`/blog/` → `/demo/blog`, not `/blog`, which left the mounted site and
+  landed on whatever the domain root served); and the prefix is matched as a
+  whole path segment, so with `base_path = "/demo"` a request for
+  `/demolition` is a clean 404 rather than this site's `/lition`. Both are
+  idempotent, so a proxy that forwards the prefix untouched behaves as it did.
+  Also removed: `setNonceCookie`/`stamped` and `blockedIPList`, left over from
+  a removed no-JavaScript fallback and admin page, and a comment that
+  described the fallback as if it still existed.
 
 * **v0.86** — The contact form explains a refusal itself, once. `foot.js` sets
   `novalidate` and checks every field, so the sentence a visitor reads is the
@@ -324,4 +365,4 @@ one email, not 783 of each.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.86 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.87 by Jay Brunet <jay@pjbrunet.com>*

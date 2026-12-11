@@ -4,20 +4,25 @@
 // thing between a bulk sender and leads.json was a few length checks. This file
 // adds the one thing such a sender does not do: load the page first.
 //
-//   1. GET /form hands out a stamp (a nonce) and the Contact page also sets it
-//      as a cookie, so a visitor who never runs the script still has one.
-//   2. site.js sends the lead back as {stamp: "<json>"} -- one key, the stamp.
+//   1. GET /form hands out a stamp (a nonce).
+//   2. foot.js puts it in the lead it posts back, inside the `srvsite_contact`
+//      value -- not as the key, because formCatOf splits the key on its last
+//      underscore and a base64url stamp contains one.
 //   3. The stamp is base64(unix seconds || 16 random bytes || HMAC-SHA256 over
 //      both, keyed with a secret that never leaves this process). A caller can
 //      neither extend, re-derive nor guess it, and it stops being accepted
 //      after nonceTTL.
 //
-// A stamp is not proof on its own -- a script can copy a cookie from one visit
-// and present it forever -- but it does mean the sender loaded the page, and
-// that is exactly what bulk traffic does not do. Measured against the 67
-// recorded spam submissions on a site now running this: the nonce alone stopped
-// all 67, and a robot that loads the page and does the whole dance is stopped by
-// the field rules in leadChecks.
+// There is no cookie fallback: the contact form has no no-JavaScript path in
+// this version (the button is type="button" and the page has no POST handler),
+// so a visitor without the script was never going to post a lead at all.
+//
+// A stamp is not proof on its own -- a script can fetch one and present it
+// forever, within nonceTTL -- but it does mean the sender loaded the page, which
+// is exactly what bulk traffic does not do. Measured against the 67 recorded
+// spam submissions on a site now running this: the nonce alone stopped all 67,
+// and a robot that loads the page and does the whole dance is stopped by the
+// field rules in leadChecks.
 
 package main
 
@@ -28,19 +33,14 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
 )
 
-// How long a stamp stays valid. site.js fetches it when Send is pressed, so the
+// How long a stamp stays valid. foot.js fetches it when Send is pressed, so the
 // window covers the POST rather than the visit, and a generous one costs
 // nothing.
 const nonceTTL = 15 * time.Minute
-
-// nonceCookie carries the stamp a page view hands out. No MaxAge: it lives for
-// the browsing session, which is all a form needs.
-const nonceCookie = "srv_form"
 
 var nonceKey = newNonceKey()
 
@@ -81,24 +81,6 @@ func checkNonce(s string) bool {
 	}
 	age := time.Since(time.Unix(int64(binary.BigEndian.Uint64(body[:8])), 0))
 	return age >= -time.Minute && age <= nonceTTL
-}
-
-func setNonceCookie(w http.ResponseWriter, r *http.Request, nonce string) {
-	http.SetCookie(w, &http.Cookie{
-		Name:     nonceCookie,
-		Value:    nonce,
-		Path:     "/",
-		HttpOnly: true,
-		Secure:   secureCookie(r),
-		SameSite: http.SameSiteStrictMode,
-	})
-}
-
-// stamped reports whether this request carries a stamp this process issued,
-// from the cookie the contact page set.
-func stamped(r *http.Request) bool {
-	c, err := r.Cookie(nonceCookie)
-	return err == nil && checkNonce(c.Value)
 }
 
 // leadChecks are the rules a submission must satisfy before it is stored,

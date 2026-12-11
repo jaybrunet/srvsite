@@ -241,15 +241,3 @@ func pruneAttempts() {
 		}
 	}
 }
-
-// blockedIPList returns the current list, sorted, for display.
-func blockedIPList() []string {
-	ipBlockMu.RLock()
-	defer ipBlockMu.RUnlock()
-	out := make([]string, 0, len(ipBlocked))
-	for ip := range ipBlocked {
-		out = append(out, ip)
-	}
-	sort.Strings(out)
-	return out
-}

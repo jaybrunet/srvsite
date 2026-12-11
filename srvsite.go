@@ -109,6 +109,13 @@ func getNavOptions(cfg SiteConfig) navOptionsPage {
 // the root ("/blog/" -> "/blog") and a missing slash on the root when the site
 // is mounted under base_path ("/srvtest" -> "/srvtest/"). Everything else,
 // including every 404, is left alone.
+//
+// The target is always a URL the CLIENT can use, so base_path has to be in it
+// even when the proxy stripped it before forwarding: a proxy that forwards
+// example.com/demo/blog/ as /blog/ would otherwise be answered with a
+// Location of /blog, which the browser resolves against the domain root and
+// so leaves the mounted site. A path that already carries the prefix (a proxy
+// that forwards it untouched) is trimmed as it stands.
 func canonicalPath(path, basePath string) (string, bool) {
 	root := basePath + "/" // "/" when mounted at the domain root
 	if path == root {
@@ -118,7 +125,18 @@ func canonicalPath(path, basePath string) (string, bool) {
 		return root, true // "/prefix" -> "/prefix/"
 	}
 	if len(path) > 1 && strings.HasSuffix(path, "/") {
-		return strings.TrimRight(path, "/"), true // "/blog/" -> "/blog"
+		trimmed := strings.TrimRight(path, "/")
+		if trimmed == "" {
+			return root, true // "//" is the root, not an empty Location
+		}
+		// Segment compare, not HasPrefix: "/demo" must not claim "/demolition".
+		if basePath != "" && trimmed != basePath && !strings.HasPrefix(trimmed, basePath+"/") {
+			trimmed = basePath + trimmed // the proxy stripped the prefix
+		}
+		if trimmed == basePath {
+			return root, true // "/prefix//" is the root too, in one hop
+		}
+		return trimmed, true // "/blog/" -> "/blog", or "/prefix/blog"
 	}
 	return "", false
 }
@@ -157,8 +175,10 @@ func drawPage(w http.ResponseWriter, r *http.Request, cfg SiteConfig) {
 	// When served under a subdirectory (base_path in srvsite.toml), strip that
 	// prefix so page matching and generated links stay correct behind a proxy
 	// that forwards the full path.
+	// The prefix is matched as a whole path segment: with base_path "/demo",
+	// "/demolition" is not this site's "/lition".
 	localPath := r.URL.Path
-	if cfg.BasePath != "" {
+	if cfg.BasePath != "" && (localPath == cfg.BasePath || strings.HasPrefix(localPath, cfg.BasePath+"/")) {
 		localPath = strings.TrimPrefix(localPath, cfg.BasePath)
 		if localPath == "" {
 			localPath = "/"
@@ -338,8 +358,6 @@ func loginKeys(t map[string]string) []string {
 func handleForm(w http.ResponseWriter, r *http.Request) {
 
 	// GET is the stamp fetch: one round trip, then the POST that spends it.
-	// A visitor without JavaScript never reaches this, and is admitted by the
-	// cookie the contact page set instead (see stamped).
 	if r.Method == http.MethodGet {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -1374,7 +1392,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.86")
+	fmt.Println(" Starting SRVsite version 0.87")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.
