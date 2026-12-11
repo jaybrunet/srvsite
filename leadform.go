@@ -120,7 +120,7 @@ var leadChecks = []leadCheck{
 	{"email", func(v string) bool { return validEmail(v) },
 		"Please enter an email address we can reply to."},
 	{"phone", func(v string) bool { return validPhone(v) },
-		"Please enter a phone number with 10 digits."},
+		"Please enter a 10-digit phone number."},
 	{"message", func(v string) bool { return strings.TrimSpace(v) != "" },
 		"Please write a short message."},
 	{"message", func(v string) bool { return !hasLink(v) },

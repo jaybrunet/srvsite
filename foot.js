@@ -81,65 +81,153 @@
 		});
 	}
 
-	// The contact form's client half. Two layers of checking, in the order a
-	// visitor meets them:
-	//   - the browser's own. The inputs carry required/type and the form is NOT
-	//     novalidate, so pressing Send on an empty form shows the native
-	//     "Please fill out this field" bubble on the first empty field and posts
-	//     nothing at all.
-	//   - this file's. Rules the browser cannot express -- ten phone digits, no
-	//     link in the message -- are reported the same way, as a bubble on the
-	//     field that failed, not as a sentence somewhere else on the page.
-	// A refusal must never scroll the visitor away from the field they are
-	// correcting, so nothing here moves the page.
+	// The contact form's client half. The browser is not asked to validate:
+	// novalidate is set here, so the sentence a visitor reads is one this page
+	// wrote for this form, drawn by the page itself (a browser's own bubble
+	// cannot be styled and takes the browser's colours).
+	//
+	// A refusal is explained exactly once. The tooltip beside the field is the
+	// explanation whenever that field is on screen; when it is not (a short
+	// window, form scrolled past), the same sentence goes in the answer line
+	// beside the Send button -- a bubble with no field under it explains
+	// nothing. Nothing here calls scrollIntoView: focus uses preventScroll, so
+	// pressing Send never moves the page.
 	function initContactForm() {
 		var form = document.getElementById('contact-form');
 		if (!form) return;
 		var button = document.getElementById('contact-submit');
 		if (!button) return;
+		var response = document.getElementById('contact-response');
+
+		form.setAttribute('novalidate', '');
+
 		var name = document.getElementById('contact-name');
 		var email = document.getElementById('contact-email');
 		var phone = document.getElementById('contact-phone');
 		var message = document.getElementById('contact-message');
-		var done = document.getElementById('contact-done');
-		var failed = document.getElementById('contact-failed');
 
 		function digits(s) { return (s.match(/\d/g) || []).length; }
 
-		// Each rule names its field and the sentence the browser shows in its
-		// own bubble, so the visitor is told where the problem is.
+		// Each rule names its field and the sentence to show.
 		var rules = [
 			{ el: name, test: function (v) { return v.trim() !== ''; },
 			  says: 'Please enter your name.' },
 			{ el: email, test: function (v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()); },
-			  says: 'Please enter an email address we can reply to.' },
+			  says: 'Please enter your email address.' },
 			{ el: phone, test: function (v) { return digits(v) === 10 || (digits(v) === 11 && v.trim().charAt(0) === '+'); },
-			  says: 'Please enter a phone number with 10 digits.' },
+			  says: 'Please enter a 10-digit phone number.' },
 			{ el: message, test: function (v) { return v.trim() !== ''; },
 			  says: 'Please write a short message.' },
 			{ el: message, test: function (v) { return !/https?:\/\/|www\.|\.com\//i.test(v); },
 			  says: 'Please take the link out of your message; our form cannot accept links.' }
 		];
 
+		// The tooltip needs room under its field (one line plus the gap) to
+		// belong to it. A field within that distance of the top or bottom edge
+		// is off screen as far as the visitor is concerned.
+		var TIP_ROOM = 40;
+
+		function fieldVisible(el) {
+			var r = el.getBoundingClientRect();
+			return r.height > 0 && r.top >= 0 && r.bottom + TIP_ROOM <= window.innerHeight;
+		}
+
+		function say(text, ok) {
+			if (!response) return;
+			response.textContent = text;
+			// An empty line is neither a success nor a failure.
+			response.className = text ? 'srv-response ' + (ok ? 'srv-ok' : 'srv-err') : 'srv-response';
+		}
+
+		// The browser no longer reveals a refused field once novalidate is set,
+		// so focus does it -- with preventScroll, because the caret belongs in
+		// the field while the visitor reads the message where it already is.
+		function refuse(el) {
+			el.focus({ preventScroll: true });
+		}
+
+		// The refusal box: fixed position so a scroll container cannot clip it,
+		// white on the dark form, and kept inside the window so its words are
+		// never cut off.
+		var tip = document.createElement('div');
+		tip.className = 'srv-tip';
+		tip.setAttribute('role', 'alert');
+		tip.hidden = true;
+		// A child of <html>, not <body>: initScaler() scales the body to fit
+		// narrow windows, and a transformed ancestor becomes the containing
+		// block for position:fixed -- the tip would be pinned to the scaled
+		// body, not the window, and land off screen.
+		document.documentElement.appendChild(tip);
+
+		// The tip is fixed, so it has to be put back over its field whenever
+		// the page or the window moves; and when the field itself has left the
+		// window it is no longer the explanation -- the answer line is.
+		var tipField = null, tipText = '';
+
+		function hideTip() {
+			tip.hidden = true;
+			tip.textContent = '';
+			tipField = null;
+		}
+
+		function placeTip() {
+			if (!tipField || tip.hidden) return;
+			var r = tipField.getBoundingClientRect();
+			if (!fieldVisible(tipField)) {
+				hideTip();
+				say(tipText, false);
+				return;
+			}
+			var h = tip.offsetHeight, w = tip.offsetWidth;
+			var below = r.bottom + 6;
+			// Above the field when there is no room below it, then inside the
+			// window either way.
+			var top = below + h > window.innerHeight ? r.top - h - 6 : below;
+			tip.style.top = Math.round(Math.max(4, Math.min(top, window.innerHeight - h - 4))) + 'px';
+			tip.style.left = Math.round(Math.max(4, Math.min(r.left, window.innerWidth - w - 4))) + 'px';
+		}
+
+		function showTip(el, text) {
+			tipText = text;
+			tipField = el;
+			tip.textContent = text;
+			tip.hidden = false;
+			placeTip();
+		}
+
+		// Passive: these only read the layout, and they run on every scroll.
+		window.addEventListener('scroll', placeTip, { passive: true });
+		window.addEventListener('resize', placeTip, { passive: true });
+
 		// A custom message sticks to its field until it is cleared, so editing
-		// has to clear it or the next submit fails on a stale bubble.
+		// has to clear it or the next Send fails on a stale message.
 		[name, email, phone, message].forEach(function (el) {
-			if (el) el.addEventListener('input', function () { el.setCustomValidity(''); });
+			if (!el) return;
+			el.addEventListener('input', function () {
+				el.setCustomValidity('');
+				hideTip();
+				// The refusal it caused is no longer true once the text changes.
+				if (response && response.classList.contains('srv-err')) say('', true);
+			});
 		});
 
 		button.addEventListener('click', async function () {
 			if (button.disabled) return;
 
-			// The browser has already refused an empty required field before this
-			// handler could run; these cover what it cannot check.
 			for (var i = 0; i < rules.length; i++) {
 				var el = rules[i].el;
 				if (!el) continue;
 				if (!rules[i].test(el.value)) {
 					el.setCustomValidity(rules[i].says);
-					if (el.reportValidity) el.reportValidity();
-					el.focus();
-					if (done) done.style.display = 'none';
+					refuse(el);
+					// One message, never two.
+					if (fieldVisible(el)) {
+						showTip(el, rules[i].says);
+						say('', true);
+					} else {
+						hideTip();
+						say(rules[i].says, false);
+					}
 					return;
 				}
 				el.setCustomValidity('');
@@ -149,8 +237,14 @@
 			var e = email ? email.value.trim() : '';
 			var p = phone ? phone.value.trim() : '';
 			var m = message ? message.value.trim() : '';
+			var hp = document.getElementById('contact-website');
 
 			button.disabled = true;
+			var label = button.value;
+			button.value = 'Sending\u2026';
+			hideTip();
+			say('', true);
+
 			// Thank the visitor only once the store has confirmed the lead. The
 			// server answers "fail" when it would not save, and clearing the
 			// fields on that would destroy the only copy the visitor has. On
@@ -160,32 +254,31 @@
 				var stamp = (await (await fetch((document.body.getAttribute('data-base-path') || '') + '/form',
 					{ cache: 'no-store' })).text()).trim();
 				var resp = await sendForm('srvsite_contact',
-				JSON.stringify({ name: n, email: e, phone: p, message: m, nonce: stamp }));
+					JSON.stringify({ name: n, email: e, phone: p, message: m,
+						website: hp ? hp.value : '', nonce: stamp }));
 				answer = (await resp.text()).trim();
 			} catch (err) {
 				answer = '';
 			}
 			button.disabled = false;
+			button.value = label;
 
 			if (answer !== 'ok') {
-				if (done) done.style.display = 'none';
-				if (failed) {
-					// fail:<field>:<sentence> names the field to blame; a bare
-					// "fail" is a storage problem, not the visitor's typing.
-					var parts = answer.split(':');
-					failed.textContent = parts.length >= 3
-						? parts.slice(2).join(':')
-						: 'Sorry, that did not send. Please try again.';
-					failed.style.display = '';
+				// fail:<field>:<sentence> names the field to blame and repeats
+				// the rule the server applied, so the visitor is told the same
+				// thing however the body got past the script. A bare "fail" is
+				// a storage problem, not the visitor's typing.
+				var parts = answer.split(':');
+				if (parts.length >= 3) {
+					say(parts.slice(2).join(':'), false);
+				} else {
+					say('Sorry, that did not send. Please try again.', false);
 				}
 				return;
 			}
-			if (failed) failed.style.display = 'none';
-			flash(done, 4000);
-			if (name) name.value = '';
-			if (email) email.value = '';
-			if (phone) phone.value = '';
-			if (message) message.value = '';
+			say('Thank you \u2014 your message has been sent. We will get back to you shortly.', true);
+			[name, email, phone, message].forEach(function (el) { if (el) el.value = ''; });
+			if (hp) hp.value = '';
 		});
 
 		if (email) {

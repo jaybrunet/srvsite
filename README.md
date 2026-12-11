@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.84.1 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.86 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -56,8 +56,10 @@ template source.
 * **Spam-resistant contact form** — Name, Email, Phone and Message, appended to
   `leads.json` and (if configured) emailed. A submission must carry the stamp the
   page handed out, pass the field rules (ten phone digits, no links in the
-  message) and leave the hidden honeypot empty; the browser shows its own bubble
-  on the field that failed rather than a sentence somewhere else.
+  message) and leave the hidden honeypot empty. A refusal is explained once, by
+  a box drawn under the field that needs fixing (the browser's own bubble cannot
+  be styled), or beside Send when that field is off screen — and pressing Send
+  never scrolls the page.
 * **Reverse-proxy friendly** — speaks plain HTTP; a proxy such as Caddy
   terminates TLS and forwards to the configured port.
 
@@ -237,6 +239,19 @@ one email, not 783 of each.
 
 ## Release version history
 
+* **v0.86** — The contact form explains a refusal itself, once. `foot.js` sets
+  `novalidate` and checks every field, so the sentence a visitor reads is the
+  one written for this form: a box drawn under the failing field, instead of
+  the browser's unstylable bubble. When the field is off
+  screen (a short window, the form scrolled past) the same sentence goes in an
+  answer line above Send, and never both. Nothing calls `scrollIntoView`, so
+  pressing Send leaves the page where it is. The form's own success and failure
+  messages became that one answer line, and the honeypot's value is now sent
+  with the lead so the server can answer a filled one. Also: the tooltip is
+  appended to `<html>`, because the scale-to-fit transform on `<body>` turns
+  the body into the containing block for `position:fixed`; and `leadform.go`
+  and `foot.js` now use the same sentence for a bad phone number.
+
 * **v0.85** — The contact form is worth filling in and not worth spamming.
   It asks for Name, Email, Phone and Message (`phone` is new on `LeadRecord`;
   the stamp and the honeypot are cleared before a record is written, so neither
@@ -307,4 +322,4 @@ one email, not 783 of each.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.84.1 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.86 by Jay Brunet <jay@pjbrunet.com>*

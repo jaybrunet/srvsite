@@ -59,6 +59,31 @@
 		height: 1px;
 		overflow: hidden;
 	}
+	/* A refusal is explained by a tooltip beside the field; this is that box.
+	   White on black, because the browser's own bubble cannot be styled at all.
+	   Fixed and re-placed by foot.js on scroll, so it stays over its field. */
+	.srv-tip {
+		position: fixed;
+		z-index: 9999;
+		max-width: 280px;
+		padding: 6px 9px;
+		border: 1px solid #000;
+		border-radius: 3px;
+		background: #fff;
+		color: #000;
+		font-size: 14px;
+		font-weight: bold;
+		line-height: 1.3;
+		pointer-events: none;
+	}
+	.srv-tip[hidden] { display: none; }
+	/* The answer line, directly above Send, where the visitor is looking after
+	   pressing it. The reserved height keeps the form from jumping when the
+	   sentence appears. */
+	#contact-response { min-height: 1.2em; font-weight: bold; margin: 0 0 .6em 0; }
+	#contact-response:empty { margin: 0; }
+	.srv-response.srv-ok { color: var(--sage); }
+	.srv-response.srv-err { color: #e08585; }
 	/* A refusal must not move the page. Pressing Send on a form that does not
 	   fit the window focuses the first empty field, and the browser would
 	   otherwise scroll it to the very top -- under any fixed or sticky header.
@@ -174,10 +199,8 @@
 		</div>
 		<!-- type="button" on purpose: the page has no POST handler, so a real
 		     submit with no script would reload the page and put the message in
-		     the URL. foot.js calls reportValidity() instead, which shows the
-		     browser's own bubble without a navigation. -->
+		     the URL. foot.js sends it, and explains a refusal itself. -->
+		<div id="contact-response" class="srv-response" role="status" aria-live="polite"></div>
 		<input id="contact-submit" type="button" value="Send" class="pj-submit" />
-		<span id="contact-done" style="display:none;color:var(--sage);margin-left:.6em;">Thanks, message sent.</span>
-		<span id="contact-failed" style="display:none;color:#b4453a;margin-left:.6em;">Sorry, that did not send. Please try again.</span>
 	</form>
 </div>
