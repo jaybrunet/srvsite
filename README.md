@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.87 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.88 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -59,7 +59,7 @@ template source.
   message) and leave the hidden honeypot empty. A refusal is explained once, by
   a box drawn under the field that needs fixing (the browser's own bubble cannot
   be styled), or beside Send when that field is off screen — and pressing Send
-  never scrolls the page.
+  never scrolls the page. The box fades out after five seconds.
 * **Reverse-proxy friendly** — speaks plain HTTP; a proxy such as Caddy
   terminates TLS and forwards to the configured port.
 
@@ -267,6 +267,14 @@ one email, not 783 of each.
 
 ## Release version history
 
+* **v0.88** — The refusal box clears itself. It is shown for five seconds, fades
+  over 0.4 s, and is then removed from the page (hidden, with no text) rather
+  than left invisible: a box that stays is in the way of the next refusal and
+  reads to assistive technology as if the refusal were still true. A new
+  refusal starts its own five seconds, and editing the field still clears it at
+  once. A visitor who has asked for reduced motion gets no fade, but the box
+  still clears on the same five seconds.
+
 * **v0.87** — Mounting the site under a subdirectory (`base_path`) works with
   the proxy styles people actually use. Two faults, both of the same kind:
   the engine answered with a path it had received from behind the proxy, not
@@ -365,4 +373,4 @@ one email, not 783 of each.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.87 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.88 by Jay Brunet <jay@pjbrunet.com>*

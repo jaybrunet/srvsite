@@ -163,11 +163,38 @@
 		// the page or the window moves; and when the field itself has left the
 		// window it is no longer the explanation -- the answer line is.
 		var tipField = null, tipText = '';
+		// The tip answers the refusal that is on screen now, so it does not stay
+		// for the life of the page: it fades out after TIP_MS. Both timers are
+		// cancelled by hideTip, so a new refusal starts a fresh five seconds.
+		var TIP_MS = 5000, TIP_FADE_MS = 400;
+		var tipTimer = 0, tipFadeTimer = 0;
+
+		// Read here, not at load: a visitor can turn the preference on while reading.
+		function fades() {
+			return !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+		}
 
 		function hideTip() {
+			clearTimeout(tipTimer);
+			clearTimeout(tipFadeTimer);
+			tip.style.transition = '';
+			tip.style.opacity = '';
 			tip.hidden = true;
 			tip.textContent = '';
 			tipField = null;
+		}
+
+		// The fade is the last thing before hidden, never a replacement for it.
+		function fadeTip() {
+			tipTimer = 0;
+			if (tip.hidden) return;
+			if (!fades()) {
+				hideTip();
+				return;
+			}
+			tip.style.transition = 'opacity ' + TIP_FADE_MS + 'ms ease';
+			tip.style.opacity = '0';
+			tipFadeTimer = setTimeout(hideTip, TIP_FADE_MS);
 		}
 
 		function placeTip() {
@@ -188,11 +215,13 @@
 		}
 
 		function showTip(el, text) {
+			hideTip();      // also cancels the previous tip's timers
 			tipText = text;
 			tipField = el;
 			tip.textContent = text;
 			tip.hidden = false;
 			placeTip();
+			tipTimer = setTimeout(fadeTip, TIP_MS);
 		}
 
 		// Passive: these only read the layout, and they run on every scroll.
