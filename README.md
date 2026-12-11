@@ -250,7 +250,9 @@ one email, not 783 of each.
   with the lead so the server can answer a filled one. Also: the tooltip is
   appended to `<html>`, because the scale-to-fit transform on `<body>` turns
   the body into the containing block for `position:fixed`; and `leadform.go`
-  and `foot.js` now use the same sentence for a bad phone number.
+  and `foot.js` now use the same sentence for a bad phone number. And an
+  empty `sessions.json` -- a fresh deployment -- no longer prints a parse error
+  on startup.
 
 * **v0.85** — The contact form is worth filling in and not worth spamming.
   It asks for Name, Email, Phone and Message (`phone` is new on `LeadRecord`;

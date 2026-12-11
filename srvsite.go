@@ -35,6 +35,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
@@ -686,6 +687,11 @@ func loadSessions() {
 	}
 
 	restored := make(map[string]*Session)
+	// An empty file is the normal state of a fresh install, not damage: it is
+	// what a deployment that has never had a visitor looks like.
+	if len(bytes.TrimSpace(data)) == 0 {
+		return
+	}
 	if err := json.Unmarshal(data, &restored); err != nil {
 		fmt.Println("session: parse error (starting with no sessions)", err)
 		return
