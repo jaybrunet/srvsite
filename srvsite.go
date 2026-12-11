@@ -1392,7 +1392,7 @@ if (document.readyState === "loading") {
 func main() {
 
 	fmt.Println("---------------------------------")
-	fmt.Println(" Starting SRVsite version 0.88")
+	fmt.Println(" Starting SRVsite version 0.89")
 	fmt.Println("---------------------------------")
 
 	// Config only loaded once, not per pageview.

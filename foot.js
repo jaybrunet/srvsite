@@ -146,22 +146,21 @@
 			el.focus({ preventScroll: true });
 		}
 
-		// The refusal box: fixed position so a scroll container cannot clip it,
-		// white on the dark form, and kept inside the window so its words are
-		// never cut off.
+		// The refusal box: white on the dark form, placed in page coordinates so
+		// it belongs to the field it explains and scrolls away with it.
 		var tip = document.createElement('div');
 		tip.className = 'srv-tip';
 		tip.setAttribute('role', 'alert');
 		tip.hidden = true;
 		// A child of <html>, not <body>: initScaler() scales the body to fit
 		// narrow windows, and a transformed ancestor becomes the containing
-		// block for position:fixed -- the tip would be pinned to the scaled
-		// body, not the window, and land off screen.
+		// block for position:absolute -- the tip would be placed against the
+		// scaled body, not the page, and land off screen.
 		document.documentElement.appendChild(tip);
 
-		// The tip is fixed, so it has to be put back over its field whenever
-		// the page or the window moves; and when the field itself has left the
-		// window it is no longer the explanation -- the answer line is.
+		// Placed once, when the refusal is shown. Scrolling then carries it
+		// with the field; the listener is only for the hand-over, when the
+		// field has left the window and the answer line takes over.
 		var tipField = null, tipText = '';
 		// The tip answers the refusal that is on screen now, so it does not stay
 		// for the life of the page: it fades out after TIP_MS. Both timers are
@@ -197,21 +196,40 @@
 			tipFadeTimer = setTimeout(hideTip, TIP_FADE_MS);
 		}
 
+		// The field has left the window, so the box has left with it: the same
+		// sentence goes to the answer line, which is still on screen.
+		function handOver() {
+			hideTip();
+			say(tipText, false);
+		}
+
 		function placeTip() {
 			if (!tipField || tip.hidden) return;
-			var r = tipField.getBoundingClientRect();
 			if (!fieldVisible(tipField)) {
-				hideTip();
-				say(tipText, false);
+				handOver();
 				return;
 			}
+			// Page coordinates, not window ones: scrolling then moves the box
+			// and its field by the same pixels instead of pinning the box to
+			// the screen.
+			var r = tipField.getBoundingClientRect();
+			var sx = window.scrollX || 0, sy = window.scrollY || 0;
 			var h = tip.offsetHeight, w = tip.offsetWidth;
-			var below = r.bottom + 6;
-			// Above the field when there is no room below it, then inside the
-			// window either way.
-			var top = below + h > window.innerHeight ? r.top - h - 6 : below;
-			tip.style.top = Math.round(Math.max(4, Math.min(top, window.innerHeight - h - 4))) + 'px';
-			tip.style.left = Math.round(Math.max(4, Math.min(r.left, window.innerWidth - w - 4))) + 'px';
+			// Above the field when the window has no room below it, then inside
+			// the window either way: a box with its words cut off explains
+			// nothing. Expressed in page coordinates, so it is the window's
+			// edges now (scrollY), not the page's.
+			var top = r.bottom + 6 + h > window.innerHeight ? r.top + sy - h - 6 : r.bottom + sy + 6;
+			top = Math.min(top, sy + window.innerHeight - h - 4);
+			var left = Math.min(r.left + sx, sx + document.documentElement.clientWidth - w - 4);
+			tip.style.top = Math.round(Math.max(sy + 4, top)) + 'px';
+			tip.style.left = Math.round(Math.max(sx + 4, left)) + 'px';
+		}
+
+		// A scroll moves the field and the box together, so the only thing it
+		// can change is the hand-over.
+		function checkTip() {
+			if (tipField && !tip.hidden && !fieldVisible(tipField)) handOver();
 		}
 
 		function showTip(el, text) {
@@ -224,9 +242,12 @@
 			tipTimer = setTimeout(fadeTip, TIP_MS);
 		}
 
-		// Passive: these only read the layout, and they run on every scroll.
-		window.addEventListener('scroll', placeTip, { passive: true });
-		window.addEventListener('resize', placeTip, { passive: true });
+		// Passive: both only read the layout. A resize re-places the box because
+		// it moves the field in the page -- in the next frame, since
+		// initScaler() rescales the body from its own resize listener.
+		window.addEventListener('scroll', checkTip, { passive: true });
+		window.addEventListener('resize', function () { requestAnimationFrame(placeTip); },
+			{ passive: true });
 
 		// A custom message sticks to its field until it is cleared, so editing
 		// has to clear it or the next Send fails on a stale message.

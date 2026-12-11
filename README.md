@@ -5,7 +5,7 @@ its configuration in **TOML**, its users in **users.json** and its content in
 plain **.srv** files — no database, no build step, no framework. Adding a page
 is one `[[pages]]` block in `srvsite.toml` plus a body file.
 
-* Version 0.88 by Jay Brunet <jay@pjbrunet.com>
+* Version 0.89 by Jay Brunet <jay@pjbrunet.com>
 * SRVsite comes with ABSOLUTELY NO WARRANTY; See GPLv2
   <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>
 
@@ -59,7 +59,9 @@ template source.
   message) and leave the hidden honeypot empty. A refusal is explained once, by
   a box drawn under the field that needs fixing (the browser's own bubble cannot
   be styled), or beside Send when that field is off screen — and pressing Send
-  never scrolls the page. The box fades out after five seconds.
+  never scrolls the page. The box is placed in the page, so it scrolls with its
+  field rather than hovering over the screen, and it fades out after five
+  seconds.
 * **Reverse-proxy friendly** — speaks plain HTTP; a proxy such as Caddy
   terminates TLS and forwards to the configured port.
 
@@ -267,6 +269,14 @@ one email, not 783 of each.
 
 ## Release version history
 
+* **v0.89** — The refusal box belongs to the page, not to the screen. It is
+  placed in page coordinates, so scrolling carries it away with the field it
+  explains instead of pinning it over whatever moved into its place. Scrolling
+  the field out of the window still hands the sentence to the line above Send,
+  and a resize puts the box back on its field (the body is rescaled, so the
+  field moves in the page). Nothing else about the refusal changed: one
+  sentence, five seconds, no page movement.
+
 * **v0.88** — The refusal box clears itself. It is shown for five seconds, fades
   over 0.4 s, and is then removed from the page (hidden, with no text) rather
   than left invisible: a box that stays is in the way of the next refusal and
@@ -373,4 +383,4 @@ one email, not 783 of each.
 GPLv2. SRVsite comes with ABSOLUTELY NO WARRANTY; see
 <https://www.gnu.org/licenses/old-licenses/gpl-2.0.html>.
 
-*Version 0.88 by Jay Brunet <jay@pjbrunet.com>*
+*Version 0.89 by Jay Brunet <jay@pjbrunet.com>*

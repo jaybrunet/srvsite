@@ -61,9 +61,9 @@
 	}
 	/* A refusal is explained by a tooltip beside the field; this is that box.
 	   White on black, because the browser's own bubble cannot be styled at all.
-	   Fixed and re-placed by foot.js on scroll, so it stays over its field. */
+	   Absolute in page coordinates (foot.js) so it scrolls with its field. */
 	.srv-tip {
-		position: fixed;
+		position: absolute;
 		z-index: 9999;
 		max-width: 280px;
 		padding: 6px 9px;
